@@ -1,6 +1,6 @@
 # 02 · Studio (sample data)
 
-Status: approved
+Status: done
 
 **Request:** @prompt-assets/admuse-studio.png Build the studio from the attached design. Using only our design system components. Include that chat sidebar with new chat, a conversation with variations, the preview, resize and download, and how an ad looks like while waiting, generating, done or failed. The design shows one page, so build an empty state with product upload and prompt box from the same components and show me what you choose. Use sample data with a small data layer for now so we can swap in real database layer later without touching the components. And make it work on phones.
 
@@ -188,4 +188,29 @@ Studio composites live in `components/studio/` (`chat-sidebar`, `chat-list-item`
 
 ## Result
 
+Shipped as planned. The studio lives at `/` (empty state) and `/chat/[chatId]`, built from `components/ui/` and `components/studio/`. All data comes through `lib/data/studio.ts`, which reads the sample. Five sample chats show done, generating, waiting, failed and a second done ad. `/design-system` has the new primitives and a Studio section with every ad state.
+
+Differences from the plan:
+- **Not found is HTTP 200, not 404.** Under Cache Components the studio frame streams first, and a `notFound()` after streaming starts keeps status 200, renders the not-found UI and adds `<meta name="robots" content="noindex">` (documented in `not-found.md`). The other user's chat and a missing chat produce identical pages, so invariant 1's "look the same" holds. A real 404 status would need the ownership check before any streaming, which means giving up the static frame.
+- **`error.tsx` gets `retry`, not `reset`,** in Next 16.
+- **The layout can't `await requireUserId()` on its first line.** Under Cache Components, an await at the top of a layout with no Suspense above it blocks the route. The layout stays synchronous, and each async part (header, sidebar, drawer) calls `requireUserId()` first, behind its own Suspense. Pages are wrapped by `loading.tsx`, so they keep it on the first line.
+- **A placeholder photo showed a brand.** At full size, plan 01's perfume photo (`1458538977777`) shows a "Miss Dior" label. It was replaced here and on `/design-system` by `1622618991746`, which has no label.
+- **The sidebar column starts at `xl` (1280 px).** Three columns were cramped at 1024, so the Chats drawer is used below 1280. The fixed-height layout, with columns that scroll on their own, starts at `lg`.
+- **Grid rows have to be pinned.** Both studio grids need `lg:grid-rows-[minmax(0,1fr)]`. Without it the implicit row grows to its content and the page scrolls instead of the columns.
+- **`TopNav` switches to its desktop layout at `lg`, not `md`.** At 768 px the desktop layout needed about 950 px and the page scrolled sideways. This is plan 01's component.
+- **Ad tiles hide their words when narrow,** using container queries (`@container`, `@max-[6.5rem]:hidden`). The icon stays, and `aria-label` still names the state.
+- **The composer pills use `size="sm"`,** so all four fit on one row as in the design.
+- **The principle check caught a bug.** A 4-variation generation wrapped the preview thumbnails onto a second row, so the preview grid now goes to 4 columns.
+- **Real 404s weren't checked with curl.** See the first point. The ownership check compared the rendered pages instead.
+
+Placeholder photos (Unsplash, in `lib/data/sample-photos.ts`): perfume `1622618991746`, amber bottle `1588405748880`, lily `1674784708699`, sneakers `1560769629`, headphones `1505740420928`, serum `1617897903246`, coffee `1514432324607` and `1509042239860`. Rejected for showing brands: Chanel, Versace, Prada, YSL, Dior, D&G, Nike, Puma, Vans and Curology shots, plus the old perfume.
+
+Known differences from the design: the photos are placeholders (the design's three green Lumière variations become three different photos), Space Grotesk and Inter stand in for the drawn faces, the credits pill reads 188 (Pro limit 200, 12 used), the composer pills are one size smaller, and the header border is `line`, not ink (plan 01's `TopNav`).
+
+Follow-up, outside this plan: `/design-system` scrolls sideways at 1024 px because of plan 01's hero image and anchor links (1145 px wide). Plan 01 checked only 1440 and 390.
+
+One-pass prompt: "Build the studio at / and /chat/[id] from plan 02: sample data behind lib/data/studio.ts, Unsplash placeholders checked at full size for brands, async parts of the layout each behind Suspense, pinned grid rows at lg, sidebar column from xl, error.tsx uses retry, and expect not-found to stream as 200 + noindex."
+
 ## What we learned
+
+A data boundary is only proven when you swap the source. Changing just `lib/data/studio.ts` restyled nothing and broke nothing, and it found a layout bug that the sample data never triggered. Under Cache Components, the static frame streams first, so HTTP status is fixed before your data loads. Design "not found" as a page state, not a status code.
