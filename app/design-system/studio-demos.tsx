@@ -10,9 +10,9 @@ import { placeholders } from "./placeholders";
 const perfume: Asset = {
   id: "demo-perfume",
   url: placeholders.perfume,
-  alt: "Perfume bottle (placeholder photo)",
-  width: 1200,
-  height: 1500,
+  alt: "Perfume ad (sample photo)",
+  width: 1122,
+  height: 1402,
 };
 
 const statuses = [
@@ -74,7 +74,7 @@ export function StudioDemos() {
         </ul>
         <ul className="w-80 max-w-full">
           <ChatListItem
-            chat={{ id: "demo-2", title: "Sneaker Launch", thumbnailUrl: placeholders.silk, updatedAt: now }}
+            chat={{ id: "demo-2", title: "Sneaker Launch", thumbnailUrl: placeholders.sneaker, updatedAt: now }}
             time="Oct 26"
           />
         </ul>

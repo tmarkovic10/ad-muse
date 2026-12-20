@@ -152,9 +152,9 @@ export default function DesignSystemPage() {
       <div id="patterns" className="grid scroll-mt-6 gap-5 md:grid-cols-2 lg:grid-cols-[1.35fr_0.95fr_1.1fr_1.1fr]">
         <Panel title="Image styles">
           <div className="grid h-34 grid-cols-[1.2fr_1fr_0.9fr] gap-2.5">
-            <ImageTile src={placeholders.perfume} alt="Perfume bottle (placeholder photo)" sizes="160px" />
-            <ImageTile src={placeholders.lily} alt="White lily (placeholder photo)" sizes="140px" />
-            <ImageTile src={placeholders.silk} alt="White silk (placeholder photo)" sizes="120px" />
+            <ImageTile src={placeholders.perfume} alt="Perfume ad (sample photo)" sizes="160px" />
+            <ImageTile src={placeholders.sneaker} alt="Sneaker ad (sample photo)" sizes="140px" />
+            <ImageTile src={placeholders.coffee} alt="Coffee ad (sample photo)" sizes="120px" />
           </div>
         </Panel>
 
@@ -210,12 +210,12 @@ function Hero() {
 
         <div className="relative aspect-video overflow-hidden rounded-xl bg-mint lg:aspect-auto lg:h-62">
           <Image
-            src={placeholders.heroPortrait}
-            alt="Portrait for the hero (placeholder photo)"
+            src={placeholders.hero}
+            alt="Skincare ad for the hero (sample photo)"
             fill
             priority
             sizes="(min-width: 1024px) 448px, 100vw"
-            className="object-cover object-[50%_30%]"
+            className="object-cover object-[50%_45%]"
           />
         </div>
 
@@ -333,7 +333,7 @@ function States() {
         <StateRow name="File drop">
           <StateCell label="default (try a file)"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" /></StateCell>
           <StateCell label="drag over"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" defaultDragOver /></StateCell>
-          <StateCell label="chosen"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" defaultPreview={{ url: placeholders.perfume, name: "perfume-bottle.jpg" }} /></StateCell>
+          <StateCell label="chosen"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" defaultPreview={{ url: placeholders.perfume, name: "perfume-bottle.png" }} /></StateCell>
           <StateCell label="error"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" error="Add a product photo." /></StateCell>
           <StateCell label="disabled"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" disabled /></StateCell>
         </StateRow>
@@ -364,8 +364,8 @@ function States() {
         </StateRow>
 
         <StateRow name="Image tile">
-          <StateCell label="default"><ImageTile src={placeholders.perfume} alt="Perfume bottle (placeholder photo)" sizes="128px" className="size-32" /></StateCell>
-          <StateCell label="selected"><ImageTile src={placeholders.perfume} alt="Perfume bottle (placeholder photo)" sizes="128px" className="size-32" selected /></StateCell>
+          <StateCell label="default"><ImageTile src={placeholders.perfume} alt="Perfume ad (sample photo)" sizes="128px" className="size-32" /></StateCell>
+          <StateCell label="selected"><ImageTile src={placeholders.perfume} alt="Perfume ad (sample photo)" sizes="128px" className="size-32" selected /></StateCell>
         </StateRow>
 
         <StateRow name="Header">

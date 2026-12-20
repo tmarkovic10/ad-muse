@@ -2,7 +2,7 @@
 // Only lib/data/studio.ts reads this file. Each chat shows one ad state.
 
 import type { Asset, Chat, Generation, Message, Usage } from "./types";
-import { adPhoto, photoIds, productPhoto } from "./sample-photos";
+import { adPhotos, productPhotos, type SamplePhoto } from "./sample-photos";
 
 export const SAMPLE_USER_ID = "user_sample";
 export const OTHER_USER_ID = "user_other";
@@ -14,12 +14,8 @@ export type SampleChat = Chat & { ownerId: string };
 
 const at = (iso: string) => new Date(iso);
 
-function ad(id: string, photo: string, alt: string): Asset {
-  return { id, url: adPhoto(photo), alt, width: 1200, height: 1500 };
-}
-
-function product(id: string, photo: string, alt: string): Asset {
-  return { id, url: productPhoto(photo), alt, width: 800, height: 800 };
+function photo(id: string, { src, width, height }: SamplePhoto, alt: string): Asset {
+  return { id, url: src, alt, width, height };
 }
 
 function user(id: string, text: string, createdAt: string): Message {
@@ -30,23 +26,17 @@ function assistant(id: string, text: string, createdAt: string, generation: Gene
   return { id, role: "assistant", text, createdAt: at(createdAt), generation };
 }
 
-const perfumeAds = [
-  ad("asset_perfume_1", photoIds.perfumeGold, "Glass perfume bottle in warm sunlight"),
-  ad("asset_perfume_2", photoIds.perfumeAmber, "Amber perfume bottle on cream silk"),
-  ad("asset_perfume_3", photoIds.lily, "White lily on a soft green background"),
-];
-
-const coffeeAds = [
-  ad("asset_coffee_1", photoIds.coffeeCup, "Coffee cup seen from above"),
-  ad("asset_coffee_2", photoIds.coffeeTable, "Three coffees on a wooden table with plants"),
-];
+// One sample ad per product, so each succeeded generation shows a single variation.
+const perfumeAds = [photo("asset_perfume_1", adPhotos.perfume, "Perfume bottle on water among white lilies")];
+const skincareAds = [photo("asset_skincare_1", adPhotos.skincare, "Skincare cream jar on water among white lilies")];
+const coffeeAds = [photo("asset_coffee_1", adPhotos.coffee, "Takeaway coffee cup on water with lilies and beans")];
 
 export const sampleChats: SampleChat[] = [
   {
     id: "perfume-campaign",
     ownerId: SAMPLE_USER_ID,
     title: "Perfume Campaign",
-    product: product("asset_perfume_src", photoIds.perfumeGold, "Perfume bottle"),
+    product: photo("asset_perfume_src", productPhotos.perfume, "Pink perfume bottle with a silver cap"),
     selectedAssetId: perfumeAds[0].id,
     messages: [
       user("msg_p1", "Create a luxury perfume campaign for our new fragrance.", "2026-12-20T10:24:00Z"),
@@ -60,10 +50,10 @@ export const sampleChats: SampleChat[] = [
         "Luxurious, modern, minimal. Use soft light, flower elements, and an elegant headline.",
         "2026-12-20T10:25:00Z",
       ),
-      assistant("msg_p4", "Perfect. Here are 3 ad concepts for your perfume.", "2026-12-20T10:25:00Z", {
+      assistant("msg_p4", "Perfect. Here is an ad concept for your perfume.", "2026-12-20T10:25:00Z", {
         id: "gen_perfume",
         status: "succeeded",
-        variations: 3,
+        variations: 1,
         assets: perfumeAds,
         refunded: false,
       }),
@@ -73,7 +63,7 @@ export const sampleChats: SampleChat[] = [
     id: "sneaker-launch",
     ownerId: SAMPLE_USER_ID,
     title: "Sneaker Launch",
-    product: product("asset_sneaker_src", photoIds.sneakers, "Two colorful sneakers"),
+    product: photo("asset_sneaker_src", productPhotos.sneaker, "White and black low-top sneaker"),
     selectedAssetId: null,
     messages: [
       user("msg_s1", "Launch ad for our new sneaker. Bright, energetic, studio light.", "2026-10-26T15:02:00Z"),
@@ -90,7 +80,7 @@ export const sampleChats: SampleChat[] = [
     id: "headphone-ad",
     ownerId: SAMPLE_USER_ID,
     title: "Headphone Ad",
-    product: product("asset_headphone_src", photoIds.headphones, "Black headphones on yellow"),
+    product: photo("asset_headphone_src", productPhotos.headphones, "Black over-ear headphones"),
     selectedAssetId: null,
     messages: [
       user("msg_h1", "A bold ad for our headphones. Yellow, graphic, lots of contrast.", "2026-10-25T09:40:00Z"),
@@ -107,11 +97,20 @@ export const sampleChats: SampleChat[] = [
     id: "skincare-product",
     ownerId: SAMPLE_USER_ID,
     title: "Skincare Product",
-    product: product("asset_skincare_src", photoIds.serum, "Serum bottle with a dropper"),
-    selectedAssetId: null,
+    // No product shot in public/samples for this one; the sidebar shows its ad instead.
+    product: null,
+    selectedAssetId: skincareAds[0].id,
     messages: [
-      user("msg_k1", "Clean, calm ad for our face serum. Linen, wood, eucalyptus.", "2026-10-24T18:12:00Z"),
-      assistant("msg_k2", "That didn't work. Your credits were refunded.", "2026-10-24T18:13:00Z", {
+      user("msg_k1", "Clean, calm ad for our face cream. Water, lilies, soft green.", "2026-10-24T18:10:00Z"),
+      assistant("msg_k2", "Here is an ad concept for your cream.", "2026-10-24T18:11:00Z", {
+        id: "gen_skincare_1",
+        status: "succeeded",
+        variations: 1,
+        assets: skincareAds,
+        refunded: false,
+      }),
+      user("msg_k3", "Try two more with warmer light.", "2026-10-24T18:12:00Z"),
+      assistant("msg_k4", "That didn't work. Your credits were refunded.", "2026-10-24T18:13:00Z", {
         id: "gen_skincare",
         status: "failed",
         variations: 2,
@@ -124,14 +123,14 @@ export const sampleChats: SampleChat[] = [
     id: "coffee-brand",
     ownerId: SAMPLE_USER_ID,
     title: "Coffee Brand",
-    product: product("asset_coffee_src", photoIds.coffeeCup, "Coffee cup"),
+    product: photo("asset_coffee_src", productPhotos.mug, "Cream and caramel travel mug"),
     selectedAssetId: coffeeAds[0].id,
     messages: [
-      user("msg_c1", "Warm morning ad for our coffee. Cozy, top-down, natural light.", "2026-10-22T08:05:00Z"),
-      assistant("msg_c2", "Here are 2 ad concepts for your coffee.", "2026-10-22T08:06:00Z", {
+      user("msg_c1", "Fresh morning ad for our coffee. Calm, light, a little floral.", "2026-10-22T08:05:00Z"),
+      assistant("msg_c2", "Here is an ad concept for your coffee.", "2026-10-22T08:06:00Z", {
         id: "gen_coffee",
         status: "succeeded",
-        variations: 2,
+        variations: 1,
         assets: coffeeAds,
         refunded: false,
       }),

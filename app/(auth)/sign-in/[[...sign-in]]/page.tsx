@@ -2,7 +2,7 @@ import { SignIn } from "@clerk/nextjs";
 import { Suspense } from "react";
 import { authFormAppearance } from "@/components/auth/appearance";
 import { AuthCard } from "@/components/auth/auth-card";
-import { adPhoto, photoIds } from "@/lib/data/sample-photos";
+import { adPhotos } from "@/lib/data/sample-photos";
 
 export const metadata = { title: "Sign in · AdMuse" };
 
@@ -19,7 +19,7 @@ export default function SignInPage() {
         </>
       }
       subtitle="Sign in to create, edit, and generate product ads with AI."
-      photo={{ src: adPhoto(photoIds.perfumeGold), alt: "A glass perfume bottle in warm light" }}
+      photo={{ src: adPhotos.perfume.src, alt: "A perfume bottle on water among white lilies" }}
       quote="Turn your products into stunning ads with AI"
       photoSide="right"
     >

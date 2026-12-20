@@ -1,14 +1,14 @@
-// PLACEHOLDER photos from Unsplash (free license), standing in for the design's images.
-// Replace them with real assets later. The host is allowed in next.config.ts.
+// SAMPLE photos from public/samples, standing in for the design's images (lib/data/sample-photos.ts).
+// There is no portrait or face among them, so the hero shows an ad and the avatar a product shot.
 
-const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
+import { adPhotos, productPhotos } from "@/lib/data/sample-photos";
 
 export const placeholders = {
-  heroPortrait: unsplash("1637851496670-2bdc6c548d27"),
-  avatar: unsplash("1494790108377-be9c29b29330"),
-  perfume: unsplash("1622618991746-fe6004db3a47"), // was 1458538977777, whose label showed a real brand
-  lily: unsplash("1674784708699-c535c03034ca"),
-  silk: unsplash("1619043518800-7f14be467dca"),
+  hero: adPhotos.skincare.src,
+  avatar: productPhotos.headphones.src,
+  perfume: adPhotos.perfume.src,
+  sneaker: adPhotos.sneaker.src,
+  coffee: adPhotos.coffee.src,
 };
 
 // The palette as shown on the page. Must match the @theme values in app/globals.css.

@@ -7,12 +7,6 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
-  images: {
-    remotePatterns: [
-      // PLACEHOLDER photos on the dev-only design system page (prompts/01-design-system.md).
-      { protocol: "https", hostname: "images.unsplash.com" },
-    ],
-  },
   turbopack: {
     rules: {
       "*.css": {

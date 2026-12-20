@@ -1,23 +1,31 @@
-// PLACEHOLDER photos from Unsplash (free license), standing in for the design's product
-// shots and generated ads until Cloudinary stores real ones (prompts/02-studio.md).
-// Photos showing a real brand's label were rejected. The host is allowed in next.config.ts.
+// SAMPLE photos in public/samples, standing in for the design's product shots and
+// generated ads until Cloudinary stores real ones (prompts/02-studio.md).
+// The brands on them (Lumière, Brewline) are made up.
 
-const unsplash = (id: string, width: number, height: number) =>
-  `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${width}&h=${height}&q=80`;
+export type SamplePhoto = { src: string; width: number; height: number };
 
-/** A 4:5 ad, the shape the sample generations come in. */
-export const adPhoto = (id: string) => unsplash(id, 1200, 1500);
+const product = (name: string, width = 1448, height = 1086): SamplePhoto => ({
+  src: `/samples/product-${name}.png`,
+  width,
+  height,
+});
 
-/** A square product shot, the shape the sample uploads come in. */
-export const productPhoto = (id: string) => unsplash(id, 800, 800);
+/** Every sample ad is 4:5. */
+const ad = (name: string): SamplePhoto => ({ src: `/samples/ad-${name}.png`, width: 1122, height: 1402 });
 
-export const photoIds = {
-  perfumeGold: "1622618991746-fe6004db3a47", // PLACEHOLDER (replaced a bottle whose label showed a real brand)
-  perfumeAmber: "1588405748880-12d1d2a59f75", // PLACEHOLDER
-  lily: "1674784708699-c535c03034ca", // PLACEHOLDER
-  sneakers: "1560769629-975ec94e6a86", // PLACEHOLDER
-  headphones: "1505740420928-5e560c06d30e", // PLACEHOLDER
-  serum: "1617897903246-719242758050", // PLACEHOLDER
-  coffeeCup: "1514432324607-a09d9b4aefdd", // PLACEHOLDER
-  coffeeTable: "1509042239860-f550ce710b93", // PLACEHOLDER
+/** Product shots, the photos a user uploads. */
+export const productPhotos = {
+  perfume: product("perfume", 1254, 1254),
+  sneaker: product("sneaker"),
+  headphones: product("headphones"),
+  mug: product("mug"),
+};
+
+/** Finished ads, what a generation returns. */
+export const adPhotos = {
+  perfume: ad("perfume"),
+  sneaker: ad("sneaker"),
+  headphones: ad("headphones"),
+  coffee: ad("coffee"),
+  skincare: ad("skincare"),
 };
