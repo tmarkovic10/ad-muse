@@ -22,7 +22,7 @@ A visitor who isn't signed in and opens any page except `/pricing` lands on `/si
 
 ## Decisions
 
-- **Hero photos reuse our Unsplash placeholders** (your choice): `photoIds.lily` (perfume and lilies) on sign in and `photoIds.headphones` on sign up, both from `lib/data/sample-photos.ts`, marked `PLACEHOLDER`. The host is already allowed. Each is checked at full size for brand labels before use.
+- **Hero photos reuse our Unsplash placeholders** (your choice): `photoIds.perfumeGold` (an unlabelled perfume bottle; the lily photo has no product in it, so it was swapped at build time) on sign in and `photoIds.headphones` on sign up, both from `lib/data/sample-photos.ts`, marked `PLACEHOLDER`. The host is already allowed. Each is checked at full size for brand labels before use.
 - **Fields are Clerk's own** (your choice). Remember me and Confirm password are dropped, because Clerk's components have neither (session length is an instance setting). Full name becomes Clerk's First name and Last name fields. Terms is left out until those pages exist. Clerk's own password eye toggle and "Forgot password?" stay.
 - **Account menu: sidebar and header** (your choice). Clerk's `<UserButton showName />` replaces the barcode at the bottom of the sidebar and appears at the bottom of the phone drawer. The header's avatar button, which does nothing today, becomes the same `<UserButton />` (avatar only), so the menu is reachable below 1280 px without opening the drawer.
 - **Sample data in development only** (your choice). In development `lib/data/studio.ts` maps any signed-in user to the sample owner, so you see the sample chats and Pro usage. The "other user's chat" still belongs to someone else and stays not found. In production a user sees only their own (today: nothing, Free numbers). The mapping is one function in `lib/data/studio.ts` and leaves with the database.
@@ -36,6 +36,8 @@ A visitor who isn't signed in and opens any page except `/pricing` lands on `/si
 - **`requireUserId()` is the real check.** Its body becomes `auth()`, then `redirectToSignIn()` when there's no user. It keeps `await connection()` first, for the clock rule. Every page, async layout part and server action already calls it on its first line, so no call site changes. In the server action a missing session redirects to sign in and nothing runs.
 - **Keys move from `.env.local` to `.env`** (AGENTS.md: the Clerk CLI writes `.env.local`). `.env.example` is created with the names, and `.gitignore` gets `!.env.example`, because `.env*` ignores it today.
 - **Pin `@clerk/nextjs` to `7.15.3`.** It is already installed as `^7.15.3` (uncommitted). The project pins exact versions. This plan's approval is the approval for this dependency. No `@clerk/ui` for appearance types: the appearance object is small and screenshots prove it.
+- **Clerk's styles go in a CSS layer** (found at build time). Clerk's styles aren't in any layer, so they beat Tailwind's `@layer utilities` and every element class was ignored. `cssLayerName: "clerk"` on the provider and `@layer theme, base, clerk, components, utilities;` at the top of `globals.css` put Clerk below our utilities.
+- **Proposed token `--text-display-md` (4rem)** for the auth headings. At `display` (4.5rem) "Create your AdMuse account" wraps to three lines where the design has two.
 - **Phones.** Below `lg` the photo is hidden and the form fills the width inside the corner frame. The header keeps its two-link row from the studio. Derived, because the designs are desktop only.
 
 ## Context
@@ -70,11 +72,11 @@ Zero generations. Sign in and sign up cost nothing in Cloudinary. Clerk's dev in
 - [x] 1. Pin `@clerk/nextjs` to `7.15.3`. Move the Clerk keys from `.env.local` to `.env`, create `.env.example` with the names, add `!.env.example` to `.gitignore`. (check: `npm ls @clerk/nextjs`, `git check-ignore .env.example` prints nothing)
 - [x] 2. `ClerkProvider` appearance variables from tokens in `app/layout.tsx`. (check: typecheck)
 - [x] 3. `proxy.ts` with the allow list. (check: signed out, `curl -I` of `/` and `/chat/x` gives 307 to `/sign-in`, `/sign-in`, `/sign-up` and `/pricing` don't redirect)
-- [ ] 4. `requireUserId()` reads `auth()` and redirects to sign in. Development sample mapping in `lib/data/studio.ts`. (check: typecheck, signed in the studio shows the sample chats, `/chat/other-users-chat` is not found)
-- [ ] 5. `app/(auth)/layout.tsx`, `components/auth/auth-card.tsx` and `components/auth/appearance.ts`. Move both pages into the group, add our heading, photo and quote card. Check the two photos at full size. (check: both pages at 1440 px against the designs)
-- [ ] 6. `TopNav` `account` slot and optional credits. `components/studio/account-menu.tsx` wraps `<UserButton />`. Put it at the bottom of `ChatSidebar` (in place of the barcode) and in the header. Update the design system page. Remove `sampleAvatar`. (check: open the menu, Manage account opens, Sign out lands on `/sign-in`)
+- [ ] 4. (built; signed-in check pending) `requireUserId()` reads `auth()` and redirects to sign in. Development sample mapping in `lib/data/studio.ts`. (check: typecheck, signed in the studio shows the sample chats, `/chat/other-users-chat` is not found)
+- [x] 5. `app/(auth)/layout.tsx`, `components/auth/auth-card.tsx` and `components/auth/appearance.ts`. Move both pages into the group, add our heading, photo and quote card. Check the two photos at full size. (check: both pages at 1440 px against the designs)
+- [ ] 6. (built; signed-in check pending) `TopNav` `account` slot and optional credits. `components/studio/account-menu.tsx` wraps `<UserButton />`. Put it at the bottom of `ChatSidebar` (in place of the barcode) and in the header. Update the design system page. Remove `sampleAvatar`. (check: open the menu, Manage account opens, Sign out lands on `/sign-in`)
 - [ ] 7. Phones and compare pass at 390 px and 1440 px for sign in, sign up and the studio sidebar. Fix and repeat. (check: screenshots)
-- [ ] 8. Lint, typecheck, build. (check: all pass)
+- [x] 8. Lint, typecheck, build. (check: all pass)
 
 ## Files
 
