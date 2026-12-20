@@ -13,12 +13,12 @@ type ChatsDrawerProps = {
   now: Date;
 };
 
-/** Below lg: a "Chats" button that opens the sidebar in a sheet, and New chat. */
+/** Below xl: a "Chats" button that opens the sidebar in a sheet, and New chat. */
 export function ChatsDrawer({ chats, now }: ChatsDrawerProps) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="flex items-center justify-between gap-3 lg:hidden">
+    <div className="flex items-center justify-between gap-3 xl:hidden">
       <Button
         variant="secondary"
         size="sm"

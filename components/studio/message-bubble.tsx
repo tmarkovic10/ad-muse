@@ -15,15 +15,15 @@ type MessageBubbleProps = {
 /** One chat message: an avatar, a bordered bubble and its time. */
 export function MessageBubble({ role, text, time, children }: MessageBubbleProps) {
   return (
-    <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 md:gap-x-4">
+    <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2.5 gap-y-3 md:grid-cols-[2.5rem_minmax(0,1fr)] md:gap-x-4">
       <span
         className={cx(
-          "grid size-10 place-items-center rounded-full",
+          "grid size-8 place-items-center rounded-full md:size-10",
           role === "user" ? "bg-mint" : "border border-line-soft bg-cream [&_svg]:h-4 [&_svg]:w-8",
         )}
       >
         {role === "user" ? (
-          <UserRound aria-hidden className="size-5" strokeWidth={1.75} />
+          <UserRound aria-hidden className="size-4 md:size-5" strokeWidth={1.75} />
         ) : (
           <Logo showWordmark={false} />
         )}

@@ -4,7 +4,7 @@ const block = "animate-pulse rounded-md bg-sand";
 
 /** Stands in for the header while credits load. Same height as TopNav. */
 export function HeaderSkeleton() {
-  return <div aria-hidden className="h-30 rounded-xl border border-line md:h-19" />;
+  return <div aria-hidden className="h-30 rounded-xl border border-line lg:h-19" />;
 }
 
 /** Stands in for the chat list. */
@@ -28,13 +28,13 @@ export function SidebarSkeleton() {
 
 /** Stands in for the Chats button row below large screens. */
 export function DrawerSkeleton() {
-  return <div aria-hidden className="h-9 lg:hidden" />;
+  return <div aria-hidden className="h-9 xl:hidden" />;
 }
 
 /** Stands in for a chat: the conversation and the preview. */
 export function ChatSkeleton() {
   return (
-    <div role="status" aria-label="Loading chat" className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+    <div role="status" aria-label="Loading chat" className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       <StudioPanel className="lg:h-full">
         <div className="h-8 w-56 animate-pulse rounded-full bg-sand" />
         <div className="flex flex-1 flex-col gap-5 py-5">

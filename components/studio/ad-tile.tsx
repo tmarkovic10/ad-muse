@@ -50,7 +50,7 @@ export function AdTile({ status, asset, selected, onSelect, size = "tile", class
       role="status"
       aria-label={`${state.title}. ${state.detail}.`}
       className={cx(
-        "relative flex flex-col items-center justify-center gap-1.5 overflow-hidden text-center",
+        "@container relative flex flex-col items-center justify-center gap-1.5 overflow-hidden text-center",
         large ? "rounded-lg" : "rounded-md",
         state.look,
         className,
@@ -67,8 +67,8 @@ export function AdTile({ status, asset, selected, onSelect, size = "tile", class
         strokeWidth={1.75}
         className={cx("relative", large ? "size-8" : "size-5", status === "failed" && "text-danger")}
       />
-      <span className={cx("relative font-mono uppercase tracking-label", large ? "text-sm" : "text-xs")}>{state.title}</span>
-      <span className={cx("relative text-ink-muted", large ? "text-sm" : "text-xs max-sm:hidden")}>{state.detail}</span>
+      <span aria-hidden className={cx("relative font-mono uppercase tracking-label @max-[6.5rem]:hidden", large ? "text-sm" : "text-xs")}>{state.title}</span>
+      <span aria-hidden className={cx("relative text-ink-muted @max-[8rem]:hidden", large ? "text-sm" : "text-xs")}>{state.detail}</span>
     </div>
   );
 }
