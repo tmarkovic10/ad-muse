@@ -1,11 +1,14 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChipGroup } from "@/components/ui/chip-group";
+import { cx } from "@/components/ui/cx";
 import { FileDrop } from "@/components/ui/file-drop";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
 import { Pill } from "@/components/ui/pill";
-import { Textarea } from "@/components/ui/textarea";
 import {
   initialPromptState,
   PROMPT_LIMIT,
@@ -17,23 +20,53 @@ import {
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
 
-/** The empty state: a product photo, a prompt and Generate. */
-export function NewAdForm({ action }: { action: PromptAction }) {
+/** Starting points under "Try". Picking one fills the prompt. */
+const SUGGESTIONS = [
+  {
+    label: "Perfume on water",
+    prompt: "Luxury perfume bottle resting on still water, soft morning light, white flowers, calm and minimal.",
+  },
+  {
+    label: "Sneaker on concrete",
+    prompt: "Sneaker on raw concrete, hard side light, long shadows, bold and urban.",
+  },
+  {
+    label: "Coffee at sunrise",
+    prompt: "Coffee cup on a wooden table at sunrise, warm haze, cozy and quiet.",
+  },
+];
+
+const MIN_CONCEPTS = 2;
+const ALL_CONCEPTS = [2, 3, 4];
+
+type NewAdFormProps = {
+  action: PromptAction;
+  /** The most concepts the user's plan allows in one generate. */
+  maxConcepts: number;
+};
+
+/** The empty state: a product photo, a prompt, how many concepts, then Generate. */
+export function NewAdForm({ action, maxConcepts }: NewAdFormProps) {
   const [state, formAction, pending] = useActionState(action, initialPromptState);
   const [file, setFile] = useState<File | null>(null);
   const [prompt, setPrompt] = useState("");
-  const ready = file !== null && prompt.trim().length > 0 && prompt.length <= PROMPT_LIMIT;
+  const [concepts, setConcepts] = useState(String(Math.min(3, maxConcepts)));
+  const over = prompt.length > PROMPT_LIMIT;
+  const ready = file !== null && prompt.trim().length > 0 && !over;
   const error = state.status === "error" ? state.message : undefined;
+  const range = maxConcepts > MIN_CONCEPTS ? `${MIN_CONCEPTS} to ${maxConcepts}` : `${MIN_CONCEPTS}`;
 
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <StudioPanel aria-label="New ad" className="lg:h-full">
+      <StudioPanel aria-label="New ad" className="max-lg:min-h-[80dvh] lg:h-full">
         <form action={formAction} className="flex min-h-0 flex-1 flex-col gap-6 lg:overflow-y-auto">
-          <Pill variant="credits" className="self-start">AI product ad generator</Pill>
+          <Pill variant="credits" className="self-start">
+            AI product ad generator
+          </Pill>
 
           <div className="flex flex-col gap-2">
-            <h1 className="font-display text-h2 font-bold md:text-h1">Start a new ad.</h1>
-            <p className="text-body text-ink-muted">Add a product photo, describe the ad, then pick your favorite version.</p>
+            <h1 className="font-display text-h2 font-bold md:text-h1">What are we making today?</h1>
+            <p className="text-body text-ink-muted">Add a product photo, describe the ad, and get {range} concepts.</p>
           </div>
 
           <FileDrop
@@ -45,18 +78,76 @@ export function NewAdForm({ action }: { action: PromptAction }) {
             disabled={pending}
           />
 
-          <Textarea
-            name="prompt"
-            label="Describe the ad"
-            placeholder="Describe the ad you want. Mood, light, setting, headline…"
-            limit={PROMPT_LIMIT}
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            disabled={pending}
-            rows={5}
-          />
+          <div className="flex flex-col gap-2.5">
+            <h2 className="font-mono text-xs uppercase tracking-label text-ink-muted">Try</h2>
+            <div className="flex flex-wrap gap-2">
+              {SUGGESTIONS.map((suggestion) => (
+                <Button
+                  key={suggestion.label}
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => setPrompt(suggestion.prompt)}
+                >
+                  {suggestion.label}
+                </Button>
+              ))}
+            </div>
+          </div>
 
-          <div className="flex flex-col items-start gap-2">
+          {/* Pushed to the bottom of the panel, like a chat input. */}
+          <div className="mt-auto flex flex-col gap-4 pt-4">
+            <div className="flex flex-col gap-1.5">
+              <Input
+                name="prompt"
+                label="Describe the ad"
+                placeholder="Describe the ad you want…"
+                shape="pill"
+                autoComplete="off"
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                disabled={pending}
+                aria-describedby="new-ad-status"
+                trailing={
+                  <IconButton
+                    type="submit"
+                    name="mode"
+                    value="generate"
+                    label="Generate"
+                    variant="plain"
+                    icon={<Send strokeWidth={1.75} />}
+                    disabled={!ready || pending}
+                  />
+                }
+              />
+              <div className="flex items-baseline justify-between gap-3 px-3 font-mono text-xs">
+                <p
+                  id="new-ad-status"
+                  role={error ? "alert" : undefined}
+                  className={error ? "text-danger" : "text-ink-muted"}
+                >
+                  {error ?? "Generating arrives with the backend."}
+                </p>
+                <span aria-live="polite" className={cx("shrink-0", over ? "text-danger" : "text-ink-muted")}>
+                  {prompt.length} / {PROMPT_LIMIT}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <span aria-hidden className="font-mono text-xs uppercase tracking-label">
+                Concepts
+              </span>
+              <ChipGroup
+                label="Concepts"
+                options={ALL_CONCEPTS.map((n) => ({ value: String(n), label: String(n), disabled: n > maxConcepts }))}
+                value={concepts}
+                onValueChange={setConcepts}
+                className="[&_button]:min-w-12"
+              />
+              <input type="hidden" name="variations" value={concepts} />
+            </div>
+
             <Button
               type="submit"
               name="mode"
@@ -65,16 +156,10 @@ export function NewAdForm({ action }: { action: PromptAction }) {
               icon={<Sparkles aria-hidden strokeWidth={1.75} className="size-4.5" />}
               loading={pending}
               disabled={!ready}
+              className="self-start"
             >
-              Generate
+              Generate {concepts} concepts
             </Button>
-            {error ? (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            ) : (
-              <p className="text-xs text-ink-muted">{ready ? "Ready when you are." : "Add a photo and a prompt to start."}</p>
-            )}
           </div>
         </form>
       </StudioPanel>

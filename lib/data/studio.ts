@@ -40,7 +40,7 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
 
 /** This month's generations used and allowed. */
 export async function getUsage(userId: string): Promise<Usage> {
-  return sampleUsage[userId] ?? { plan: "free", used: 0, limit: 10 };
+  return sampleUsage[userId] ?? { plan: "free", used: 0, limit: 10, maxVariations: 2 };
 }
 
 /** Starts a generation. Nothing is connected yet, so it always says so and changes nothing. */
@@ -51,5 +51,7 @@ export async function startGeneration(
   if (input.chatId && !sampleChats.some((c) => c.id === input.chatId && c.ownerId === userId)) {
     return { ok: false, error: "not_found" };
   }
+  const usage = await getUsage(userId);
+  if (input.variations > usage.maxVariations) return { ok: false, error: "over_plan" };
   return { ok: false, error: "not_connected" };
 }

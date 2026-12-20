@@ -54,14 +54,18 @@ export type Usage = {
   used: number;
   /** Generations allowed this UTC calendar month. */
   limit: number;
+  /** The most concepts one generate can ask for (2 on Free, 4 on Pro). */
+  maxVariations: number;
 };
 
 export type StartGenerationInput = {
   chatId?: string;
   prompt: string;
   mode: "generate" | "edit";
+  /** How many concepts to make. */
+  variations: number;
 };
 
 export type StartGenerationResult =
   | { ok: true; chatId: string }
-  | { ok: false; error: "not_connected" | "not_found" };
+  | { ok: false; error: "not_connected" | "not_found" | "over_plan" };

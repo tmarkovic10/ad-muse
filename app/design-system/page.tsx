@@ -319,11 +319,11 @@ function States() {
         </StateRow>
 
         <StateRow name="File drop">
-          <StateCell label="default (try a file)"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" /></StateCell>
-          <StateCell label="drag over"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" defaultDragOver /></StateCell>
-          <StateCell label="chosen"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" defaultPreview={{ url: placeholders.perfume, name: "perfume-bottle.jpg" }} /></StateCell>
-          <StateCell label="error"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" error="Add a product photo." /></StateCell>
-          <StateCell label="disabled"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" disabled /></StateCell>
+          <StateCell label="default (try a file)"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" /></StateCell>
+          <StateCell label="drag over"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" defaultDragOver /></StateCell>
+          <StateCell label="chosen"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" defaultPreview={{ url: placeholders.perfume, name: "perfume-bottle.jpg" }} /></StateCell>
+          <StateCell label="error"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" error="Add a product photo." /></StateCell>
+          <StateCell label="disabled"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP, up to 10 MB." className="w-80 max-w-full" disabled /></StateCell>
         </StateRow>
 
         <StateRow name="Sheet">

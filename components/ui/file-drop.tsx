@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
-import { ImageUp } from "lucide-react";
+import { Upload } from "lucide-react";
 import { cx, focusRing } from "./cx";
 
 export type FileDropPreview = { url: string; name: string };
@@ -13,7 +13,7 @@ type FileDropProps = {
   /** Allowed MIME types, for example ["image/jpeg", "image/png", "image/webp"]. */
   accept: string[];
   maxBytes: number;
-  /** The line under the title, for example "JPG, PNG or WebP · up to 10 MB". */
+  /** The line under the title, for example "JPG, PNG or WebP, up to 10 MB." */
   hint: string;
   /** Called with the file once it passes the type and size checks, or null when cleared. */
   onFileChange?: (file: File | null) => void;
@@ -66,7 +66,7 @@ export function FileDrop({
   function take(file: File | undefined) {
     if (!file) return;
     if (!accept.includes(file.type)) {
-      setOwnError(`That file type isn't supported. Use ${hint.split(" · ")[0]}.`);
+      setOwnError(`That file type isn't supported. ${hint}`);
       return;
     }
     if (file.size > maxBytes) {
@@ -111,13 +111,13 @@ export function FileDrop({
       {preview ? (
         <div className="flex items-center gap-4 rounded-md border border-line p-3">
           {input}
-          <div className="relative size-24 shrink-0 overflow-hidden rounded-md bg-mint">
-            <Image src={preview.url} alt="" fill sizes="96px" unoptimized className="object-cover" />
+          <div className="relative size-16 shrink-0 overflow-hidden rounded-md bg-mint">
+            <Image src={preview.url} alt="" fill sizes="64px" unoptimized className="object-cover" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{preview.name}</p>
             <p className="font-mono text-xs uppercase tracking-label text-ink-muted">Product photo</p>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-1 flex gap-3">
               <button
                 type="button"
                 disabled={disabled}
@@ -147,7 +147,7 @@ export function FileDrop({
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
           className={cx(
-            "flex flex-col items-center justify-center gap-2 rounded-md border-[1.5px] border-dashed px-6 py-8 text-center transition",
+            "flex items-center gap-4 rounded-md border border-dashed px-4 py-5 transition",
             "within-focused:ring-2 within-focused:ring-teal within-focused:ring-offset-2 within-focused:ring-offset-cream",
             shownError ? "border-danger" : "border-line",
             dragOver ? "border-teal-deep bg-mint" : !disabled && "within-hovered:border-ink/50 within-hovered:bg-sand",
@@ -155,13 +155,13 @@ export function FileDrop({
           )}
         >
           {input}
-          <span className="grid size-12 place-items-center rounded-md bg-mint">
-            <ImageUp aria-hidden className="size-6" strokeWidth={1.75} />
+          <span className="grid size-10 shrink-0 place-items-center rounded-md border border-line bg-cream">
+            <Upload aria-hidden className="size-5" strokeWidth={1.75} />
           </span>
-          <span className="text-body font-medium">
-            {dragOver ? "Drop it here" : <>Drop a product photo or <span className="underline underline-offset-4">browse</span></>}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-sm font-medium">{dragOver ? "Drop it here" : "Drop a product photo, or browse"}</span>
+            <span className="text-xs text-ink-muted">{hint}</span>
           </span>
-          <span className="font-mono text-xs uppercase tracking-label text-ink-muted">{hint}</span>
         </label>
       )}
       {shownError ? (

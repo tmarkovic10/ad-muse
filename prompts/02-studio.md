@@ -209,6 +209,8 @@ Known differences from the design: the photos are placeholders (the design's thr
 
 Follow-up, outside this plan: `/design-system` scrolls sideways at 1024 px because of plan 01's hero image and anchor links (1145 px wide). Plan 01 checked only 1440 and 390.
 
+Follow-up (requested after close-out, from two new reference images): the empty state became "What are we making today?" with a compact drop zone, three "Try" suggestion chips that fill the prompt, and the prompt box, counter, a Concepts picker (2, 3, 4) and "Generate N concepts" pushed to the bottom. The empty preview became a soft panel with the logo mark, "Your ad shows up here." and "Pick a concept to resize and download it.", and no buttons. `Usage` gained `maxVariations` (2 Free, 4 Pro), so the form disables counts above the plan. The action validates `variations` with zod, and `startGeneration` refuses counts above the plan (`over_plan`). `FileDrop` became a compact row, and its hint is now plain text.
+
 One-pass prompt: "Build the studio at / and /chat/[id] from plan 02: sample data behind lib/data/studio.ts, Unsplash placeholders checked at full size for brands, async parts of the layout each behind Suspense, pinned grid rows at lg, sidebar column from xl, error.tsx uses retry, and expect not-found to stream as 200 + noindex."
 
 ## What we learned

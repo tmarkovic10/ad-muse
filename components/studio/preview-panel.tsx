@@ -1,12 +1,13 @@
 "use client";
 
-import { Crop, Download, ImageIcon, Pencil } from "lucide-react";
+import { Crop, Download, Pencil } from "lucide-react";
 import type { Asset, Generation } from "@/lib/data/types";
 import { Barcode } from "@/components/ui/barcode";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
 import { cx } from "@/components/ui/cx";
 import { ImageTile } from "@/components/ui/image-tile";
+import { Logo } from "@/components/ui/logo";
 import { AdTile } from "./ad-tile";
 import type { AspectRatio } from "./form-state";
 import { StudioPanel } from "./studio-panel";
@@ -24,7 +25,7 @@ const RATIOS = [
 ];
 
 type PreviewPanelProps = {
-  /** The generation whose ads are shown. Null shows the empty preview. */
+  /** The generation whose ads are shown. Null shows the empty state: logo and a short note, no buttons. */
   generation: Generation | null;
   selected: Asset | null;
   onSelect?: (assetId: string) => void;
@@ -58,25 +59,25 @@ export function PreviewPanel({
   const done = generation?.status === "succeeded";
   const ready = done && selected !== null;
 
-  let stage;
-  if (ready) {
-    stage = (
-      <div className={cx("w-full overflow-hidden rounded-lg transition-[aspect-ratio] duration-300", ratioBox[ratio])}>
-        <ImageTile src={selected.url} alt={selected.alt} sizes="(min-width: 1024px) 480px, 100vw" className="size-full" />
-      </div>
-    );
-  } else if (generation) {
-    stage = <AdTile status={generation.status} size="large" className={cx("w-full", ratioBox["4:5"])} />;
-  } else {
-    stage = (
-      <div className="flex aspect-[4/5] w-full flex-col items-center justify-center gap-3 rounded-lg border-[1.5px] border-dashed border-line text-center">
-        <span className="grid size-12 place-items-center rounded-md bg-sand">
-          <ImageIcon aria-hidden className="size-6 text-ink-muted" strokeWidth={1.75} />
-        </span>
-        <span className="text-body text-ink-muted">Your ad shows up here.</span>
-      </div>
+  if (!generation) {
+    return (
+      <StudioPanel aria-label="Preview" className={cx("lg:h-full", className)}>
+        <div className="flex min-h-96 flex-1 flex-col items-center justify-center gap-3 rounded-md border border-dashed border-line-soft bg-sand px-8 text-center">
+          <Logo showWordmark={false} className="mb-1 [&_svg]:h-6 [&_svg]:w-12" />
+          <h2 className="font-display text-xl font-semibold">Your ad shows up here.</h2>
+          <p className="max-w-56 text-sm text-ink-muted">Pick a concept to resize and download it.</p>
+        </div>
+      </StudioPanel>
     );
   }
+
+  const stage = ready ? (
+    <div className={cx("w-full overflow-hidden rounded-lg transition-[aspect-ratio] duration-300", ratioBox[ratio])}>
+      <ImageTile src={selected.url} alt={selected.alt} sizes="(min-width: 1024px) 480px, 100vw" className="size-full" />
+    </div>
+  ) : (
+    <AdTile status={generation.status} size="large" className={cx("w-full", ratioBox["4:5"])} />
+  );
 
   return (
     <StudioPanel aria-label="Preview" className={cx("lg:h-full", className)}>
@@ -86,7 +87,7 @@ export function PreviewPanel({
           <Barcode orientation="vertical" className="absolute right-0 top-6 hidden xl:flex xl:h-48 xl:w-3" />
         </div>
 
-        {generation && generation.status !== "failed" ? (
+        {generation.status !== "failed" ? (
           <ul
             aria-label="Variations"
             className={cx("grid gap-3 xl:pr-5", thumbCount(generation) > 3 ? "grid-cols-4" : "grid-cols-3")}

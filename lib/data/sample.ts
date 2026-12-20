@@ -149,5 +149,5 @@ export const sampleChats: SampleChat[] = [
 ];
 
 export const sampleUsage: Record<string, Usage> = {
-  [SAMPLE_USER_ID]: { plan: "pro", used: 12, limit: 200 },
+  [SAMPLE_USER_ID]: { plan: "pro", used: 12, limit: 200, maxVariations: 4 },
 };
