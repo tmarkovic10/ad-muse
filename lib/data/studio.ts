@@ -1,66 +1,155 @@
-// The studio's data functions. Every one takes userId and only sees that user's rows,
-// so "not yours" and "not found" look the same (invariant 1).
-// Today they read the sample in ./sample.ts. With the database, only this file changes.
+// The studio's data functions, read from Postgres (prompts/04-database.md).
+// Every one takes userId and filters by it, so "not yours" and "not found" look the same (invariant 1).
+// Rows are mapped to the view types in ./types, so components never see the database.
 
-import { BROKEN_CHAT_ID, SAMPLE_USER_ID, sampleChats, sampleUsage, type SampleChat } from "./sample";
-import type { Chat, ChatSummary, StartGenerationInput, StartGenerationResult, Usage } from "./types";
+import { z } from "zod";
+import { db } from "@/prisma/db";
+import { PLANS } from "@/lib/plans";
+import { imageUrl } from "./images";
+import type {
+  Asset,
+  Chat,
+  ChatSummary,
+  Generation,
+  GenerationStatus,
+  Message,
+  StartGenerationInput,
+  StartGenerationResult,
+  Usage,
+} from "./types";
 
-/**
- * Whose sample rows a signed-in user reads. In development every signed-in user reads
- * as the sample owner, so the studio has something to show. The other user's chat still
- * isn't theirs. In production a user reads only their own (prompts/03-auth.md).
- * Leaves with the database.
- */
-function sampleOwner(userId: string) {
-  return process.env.NODE_ENV === "development" ? SAMPLE_USER_ID : userId;
+const ChatId = z.uuid();
+
+/** The first day of this UTC calendar month, as Postgres's date ("2026-12-01"). */
+function currentMonth(now = new Date()) {
+  return `${now.toISOString().slice(0, 7)}-01`;
 }
 
-function lastActivity(chat: SampleChat) {
-  return chat.messages.at(-1)?.createdAt ?? new Date(0);
+type AssetRow = { id: string; publicId: string; width: number; height: number };
+
+function toAsset(row: AssetRow, alt: string): Asset {
+  return { id: row.id, url: imageUrl(row.publicId), alt, width: row.width, height: row.height };
 }
 
-function thumbnailOf(chat: SampleChat) {
-  for (const message of [...chat.messages].reverse()) {
-    const first = message.generation?.assets[0];
-    if (first) return first.url;
+/** The status one reply shows for all of a message's jobs. */
+function overallStatus(statuses: GenerationStatus[]): GenerationStatus {
+  if (statuses.every((s) => s === "queued")) return "queued";
+  if (statuses.some((s) => s === "queued" || s === "running")) return "running";
+  if (statuses.some((s) => s === "succeeded")) return "succeeded";
+  return "failed";
+}
+
+/** The assistant's line, derived from its jobs (docs/data-model.md §1: never stored). */
+function replyText(status: GenerationStatus, count: number): string {
+  switch (status) {
+    case "queued":
+      return "You're in line. I'll start in a moment.";
+    case "running":
+      return count === 1 ? "On it. Making your ad now." : `On it. Making ${count} versions now.`;
+    case "succeeded":
+      return count === 1 ? "Here is an ad concept." : `Here are ${count} ad concepts.`;
+    case "failed":
+      return "That didn't work. Your credits were refunded.";
   }
-  return chat.product?.url ?? null;
 }
 
-/** The user's chats, newest first. */
+/** The user's chats, most recently active first. The thumbnail is the chat's first upload. */
 export async function listChats(userId: string): Promise<ChatSummary[]> {
-  const ownerId = sampleOwner(userId);
-  return sampleChats
-    .filter((chat) => chat.ownerId === ownerId)
-    .sort((a, b) => lastActivity(b).getTime() - lastActivity(a).getTime())
-    .map((chat) => ({
-      id: chat.id,
-      title: chat.title,
-      thumbnailUrl: thumbnailOf(chat),
-      updatedAt: lastActivity(chat),
-    }));
+  const chats = await db.orm.public.Chat.where({ userId })
+    .select("id", "title", "updatedAt")
+    .include("assets", (assets) =>
+      assets
+        .where({ kind: "upload" })
+        .select("publicId")
+        .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
+        .limit(1),
+    )
+    .orderBy((c) => c.updatedAt.desc())
+    .all();
+
+  return chats.map((chat) => ({
+    id: chat.id,
+    title: chat.title,
+    thumbnailUrl: chat.assets[0] ? imageUrl(chat.assets[0].publicId) : null,
+    updatedAt: chat.updatedAt,
+  }));
 }
 
-/** One chat with its messages, or null when it doesn't exist or isn't the user's. */
+/** One chat with its messages, or null when the id is malformed, unknown or another user's. */
 export async function getChat(userId: string, chatId: string): Promise<Chat | null> {
-  if (chatId === BROKEN_CHAT_ID) throw new Error("Sample failure: this chat can't be loaded.");
-  const chat = sampleChats.find((c) => c.id === chatId && c.ownerId === sampleOwner(userId));
+  if (!ChatId.safeParse(chatId).success) return null;
+
+  const chat = await db.orm.public.Chat.where({ id: chatId, userId })
+    .include("assets", (assets) =>
+      assets
+        .where({ kind: "upload" })
+        .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
+        .limit(1),
+    )
+    .include("messages", (messages) =>
+      messages
+        .orderBy([(m) => m.createdAt.asc(), (m) => m.id.asc()])
+        .include("generations", (generations) =>
+          generations.orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()]).include("result"),
+        ),
+    )
+    .first();
   if (!chat) return null;
-  return { id: chat.id, title: chat.title, product: chat.product, selectedAssetId: chat.selectedAssetId, messages: chat.messages };
+
+  const upload = chat.assets[0];
+  const view: Message[] = [];
+  let adNumber = 0;
+
+  for (const message of chat.messages) {
+    view.push({
+      id: message.id,
+      role: "user",
+      text: message.text ?? "",
+      createdAt: message.createdAt,
+      generation: null,
+    });
+    if (message.generations.length === 0) continue;
+
+    const status = overallStatus(message.generations.map((g) => g.status));
+    const assets = message.generations.flatMap((g) => (g.result ? [g.result] : []));
+    const generation: Generation = {
+      id: message.id,
+      status,
+      variations: message.generations.length,
+      assets: assets.map((asset) => toAsset(asset, `Ad ${++adNumber} for ${chat.title}`)),
+      refunded: status === "failed",
+    };
+    view.push({
+      id: `${message.id}-reply`,
+      role: "assistant",
+      text: replyText(status, message.generations.length),
+      createdAt: message.createdAt,
+      generation,
+    });
+  }
+
+  return {
+    id: chat.id,
+    title: chat.title,
+    product: upload ? toAsset(upload, `Product photo for ${chat.title}`) : null,
+    selectedAssetId: chat.selectedAssetId,
+    messages: view,
+  };
 }
 
-/** This month's generations used and allowed. */
+/** This UTC month's generations used and allowed. Every user is on Free until billing. */
 export async function getUsage(userId: string): Promise<Usage> {
-  return sampleUsage[sampleOwner(userId)] ?? { plan: "free", used: 0, limit: 10, maxVariations: 2 };
+  const row = await db.orm.public.UsageMonth.where({ userId, month: currentMonth() }).select("used").first();
+  const plan = PLANS.free;
+  return { plan: "free", used: row?.used ?? 0, limit: plan.generations, maxVariations: plan.variations };
 }
 
 /** Starts a generation. Nothing is connected yet, so it always says so and changes nothing. */
-export async function startGeneration(
-  userId: string,
-  input: StartGenerationInput,
-): Promise<StartGenerationResult> {
-  if (input.chatId && !sampleChats.some((c) => c.id === input.chatId && c.ownerId === sampleOwner(userId))) {
-    return { ok: false, error: "not_found" };
+export async function startGeneration(userId: string, input: StartGenerationInput): Promise<StartGenerationResult> {
+  if (input.chatId) {
+    const valid = ChatId.safeParse(input.chatId).success;
+    const chat = valid ? await db.orm.public.Chat.where({ id: input.chatId, userId }).select("id").first() : null;
+    if (!chat) return { ok: false, error: "not_found" };
   }
   const usage = await getUsage(userId);
   if (input.variations > usage.maxVariations) return { ok: false, error: "over_plan" };
