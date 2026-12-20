@@ -1,6 +1,6 @@
 # 04 · Database (Prisma 8 and Postgres)
 
-Status: approved
+Status: done
 
 **Request:** Create a database we planned using the Prisma skills, exactly as written in our data model document, in one first migration. Then move the sample chats into it as development data for my account and read them from the database instead of the sample file, so each user only ever sees their own. If anything we plan doesn't fit Prisma, ask me before changing it.
 
@@ -287,7 +287,7 @@ Built in steps 0 to 9 and committed per step. What differed from the plan:
 - **Peers installed with the package:** `pg` 8.23.1, `@types/pg` 8.23.1 and `temporal-polyfill` 1.0.9, which `@prisma/orm-postgres` lists as required peers. `dotenv` is 17.4.2, the major the CLI uses.
 - **ESLint ignores** Prisma's generated files and the synced agent skill folders, which brought 40 lint errors that aren't our code.
 - **`user_other`'s chat has an upload** (a mug photo), so its sidebar row has a thumbnail.
-- **Step 8 (screenshots) wasn't done.** The Chrome extension wasn't connected, and the Clerk MCP that makes test sessions needed a new sign-in. The data functions were checked directly for each user instead (see Verification).
+- **Step 8 was checked by you in the studio** (2026-12-21). I couldn't take screenshots, because the Chrome extension wasn't connected and the Clerk MCP that makes test sessions needed a new sign-in. The data functions were also checked directly for each user (see Verification).
 
 Seeded: 3 users, 11 chats, 15 messages, 11 uploads, 6 results, 18 jobs (6 succeeded, 4 running, 4 queued, 4 failed). Each of your accounts has October used 6 and December used 1, equal to its ledger.
 
