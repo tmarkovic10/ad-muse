@@ -18,7 +18,7 @@ export function ChatListItem({ chat, time, active = false, onNavigate }: ChatLis
   return (
     <li
       className={cx(
-        "group relative flex items-center gap-2.5 rounded-md p-2 transition",
+        "group relative flex items-center gap-2.5 rounded-md px-2 py-2.5 transition",
         active ? "bg-mint" : "within-hovered:bg-sand",
       )}
     >

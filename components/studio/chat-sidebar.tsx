@@ -38,7 +38,7 @@ export function ChatSidebar({ chats, now, onNavigate, showBarcode = true }: Chat
         {chats.length === 0 ? (
           <p className="py-4 text-sm text-ink-muted">No chats yet. Start one with New chat.</p>
         ) : (
-          <ul className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-3">
+          <ul className="-mx-2 flex min-h-0 flex-1 flex-col divide-y divide-line-soft overflow-y-auto px-2 py-3">
             {chats.map((chat) => (
               <ChatListItem
                 key={chat.id}
@@ -52,7 +52,7 @@ export function ChatSidebar({ chats, now, onNavigate, showBarcode = true }: Chat
         )}
       </div>
 
-      {showBarcode ? <Barcode className="mx-auto h-6 w-32" /> : null}
+      {showBarcode ? <Barcode className="h-6 w-32" /> : null}
     </nav>
   );
 }

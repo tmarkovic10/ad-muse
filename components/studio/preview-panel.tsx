@@ -38,6 +38,11 @@ type PreviewPanelProps = {
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4.5" } as const;
 
+/** How many tiles a generation shows: its images once done, otherwise one per variation asked for. */
+function thumbCount(generation: Generation) {
+  return generation.status === "succeeded" ? generation.assets.length : generation.variations;
+}
+
 /** The selected ad large, its siblings, and Edit, Resize and Download. */
 export function PreviewPanel({
   generation,
@@ -82,8 +87,11 @@ export function PreviewPanel({
         </div>
 
         {generation && generation.status !== "failed" ? (
-          <ul aria-label="Variations" className="grid grid-cols-3 gap-3 xl:pr-5">
-            {Array.from({ length: done ? generation.assets.length : generation.variations }, (_, i) => {
+          <ul
+            aria-label="Variations"
+            className={cx("grid gap-3 xl:pr-5", thumbCount(generation) > 3 ? "grid-cols-4" : "grid-cols-3")}
+          >
+            {Array.from({ length: thumbCount(generation) }, (_, i) => {
               const asset = done ? generation.assets[i] : undefined;
               return (
                 <li key={asset?.id ?? i} className="min-w-0">

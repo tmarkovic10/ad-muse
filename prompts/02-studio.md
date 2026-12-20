@@ -149,7 +149,7 @@ Studio composites live in `components/studio/` (`chat-sidebar`, `chat-list-item`
 - [x] 4. Studio composites in `components/studio/`, plus the Studio section on `/design-system` showing the four ad states. (check: lint, typecheck, renders in dev)
 - [x] 5. Routes: `app/(studio)/layout.tsx` (header + sidebar), `app/(studio)/page.tsx` (empty state at `/`), `app/(studio)/chat/[chatId]/page.tsx` with its `loading.tsx`, `error.tsx` and `not-found.tsx`, the `sendPrompt` server action in `app/(studio)/actions.ts`, and delete `app/page.tsx`. (check: `/` shows the empty state, every sample chat opens at `/chat/<id>`, `/chat/sample-broken` shows the error, the other user's chat is 404, `/design-system` still renders, and `npm run build` passes with no blocking-route insight)
 - [x] 6. Phone and tablet: drawer, stacking, sticky composer. (check: no sideways scroll at 390 px, the drawer opens, closes and moves focus correctly)
-- [ ] 7. Compare loop at 1440 and 390 against the design, fix, repeat until only the accepted differences remain. (check: final screenshots in the report)
+- [x] 7. Compare loop at 1440 and 390 against the design, fix, repeat until only the accepted differences remain. (check: final screenshots in the report)
 
 ## Files
 
