@@ -21,10 +21,12 @@ type AuthCardProps = {
 /** The sign in and sign up layout: our heading, Clerk's form, and a product photo. */
 export function AuthCard({ eyebrow, title, subtitle, photo, quote, photoSide, children }: AuthCardProps) {
   const form = (
-    <div className="relative min-w-0 overflow-hidden px-2 py-6 sm:px-6 lg:px-12 lg:py-8">
-      {/* The faint ring and line behind the heading. */}
-      <span aria-hidden className="pointer-events-none absolute -left-16 top-4 size-104 rounded-full border border-line-soft" />
-      <span aria-hidden className="pointer-events-none absolute right-16 top-6 h-px w-48 -rotate-45 bg-line-soft" />
+    <div className="relative min-w-0 px-2 py-6 sm:px-6 lg:px-12 lg:py-8">
+      {/* The faint ring and line behind the heading, clipped on their own so the form never is. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <span className="absolute -left-16 top-4 size-104 rounded-full border border-line-soft" />
+        <span className="absolute right-16 top-6 h-px w-48 -rotate-45 bg-line-soft" />
+      </div>
 
       <div className="relative mx-auto flex max-w-xl flex-col">
         <span className="self-start rounded-full bg-mint px-5 py-2 font-mono text-base uppercase tracking-label text-ink">

@@ -34,8 +34,10 @@ export const authFormAppearance = {
   },
   elements: {
     rootBox: "w-full",
-    cardBox: "w-full max-w-none rounded-none border-0 bg-transparent shadow-none",
-    card: "gap-6 rounded-none border-0 bg-transparent p-0 shadow-none",
+    // Clerk's card is 2 px wider than its box, and the box hides overflow: let it show,
+    // or input borders, focus rings and the "Last used" badge are cut at the edges.
+    cardBox: "w-full max-w-none overflow-visible rounded-none border-0 bg-transparent shadow-none",
+    card: "w-full gap-6 rounded-none border-0 bg-transparent p-0 shadow-none",
     header: "hidden",
     main: "gap-6",
     form: "gap-4",
@@ -56,11 +58,13 @@ export const authFormAppearance = {
       "h-13 rounded-full border border-ink/80 bg-transparent shadow-none hovered:bg-sand",
     socialButtonsBlockButtonText: "font-sans text-base font-medium text-ink",
     footer: "bg-none bg-transparent",
-    footerAction: "justify-center gap-3",
+    footerAction: "items-center justify-center gap-3",
     footerActionText: "font-sans text-base text-ink-muted",
     footerActionLink: "rounded-full bg-mint px-4 py-1.5 font-sans text-base font-medium text-ink no-underline hovered:bg-mint/70",
     identityPreview: "rounded-full border-line",
-    otpCodeFieldInput: "border-line",
+    otpCodeFieldInputs: "overflow-visible py-1",
+    otpCodeFieldInput: "size-12 max-h-none rounded-md border border-line bg-cream text-lg text-ink",
+    lastAuthenticationStrategyBadge: "rounded-full border border-line bg-mint px-2 font-mono text-xs text-ink shadow-none",
     alert: "rounded-md",
   },
 } as const;
