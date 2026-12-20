@@ -144,7 +144,7 @@ Studio composites live in `components/studio/` (`chat-sidebar`, `chat-list-item`
 ## Steps
 
 - [x] 1. Add `zod` at an exact version. (check: `npm ls zod` shows one version, typecheck passes)
-- [ ] 2. Data layer: `lib/data/types.ts`, `lib/data/sample-photos.ts` (Unsplash, `// PLACEHOLDER`), `lib/data/sample.ts`, `lib/data/studio.ts`, and `lib/auth.ts` with the stub `requireUserId()`. (check: typecheck; a throwaway `npx tsx` script shows `getChat(sampleUser, otherUsersChat)` is `null`)
+- [x] 2. Data layer: `lib/data/types.ts`, `lib/data/sample-photos.ts` (Unsplash, `// PLACEHOLDER`), `lib/data/sample.ts`, `lib/data/studio.ts`, and `lib/auth.ts` with the stub `requireUserId()`. (check: typecheck; a throwaway `npx tsx` script shows `getChat(sampleUser, otherUsersChat)` is `null`)
 - [ ] 3. Primitives: `Textarea`, `FileDrop`, `Sheet`, `Input shape="pill"`, `IconButton variant="plain"`, the shimmer token. Add them to `/design-system` with their states. (check: lint, typecheck, and they render in dev)
 - [ ] 4. Studio composites in `components/studio/`, plus the Studio section on `/design-system` showing the four ad states. (check: lint, typecheck, renders in dev)
 - [ ] 5. Routes: `app/(studio)/layout.tsx` (header + sidebar), `app/(studio)/page.tsx` (empty state at `/`), `app/(studio)/chat/[chatId]/page.tsx` with its `loading.tsx`, `error.tsx` and `not-found.tsx`, the `sendPrompt` server action in `app/(studio)/actions.ts`, and delete `app/page.tsx`. (check: `/` shows the empty state, every sample chat opens at `/chat/<id>`, `/chat/sample-broken` shows the error, the other user's chat is 404, `/design-system` still renders, and `npm run build` passes with no blocking-route insight)
