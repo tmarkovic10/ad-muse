@@ -4,9 +4,9 @@ import { TopNav } from "@/components/ui/top-nav";
 import { ChatSidebar } from "@/components/studio/chat-sidebar";
 import { ChatsDrawer } from "@/components/studio/chats-drawer";
 import { DrawerSkeleton, HeaderSkeleton, SidebarSkeleton } from "@/components/studio/skeletons";
+import { AccountMenu } from "@/components/studio/account-menu";
 import { StudioShell } from "@/components/studio/studio-shell";
 import { requireUserId } from "@/lib/auth";
-import { sampleAvatar } from "@/lib/data/sample-photos";
 import { getUsage, listChats } from "@/lib/data/studio";
 
 // The layout itself stays synchronous so the frame renders at once. Each part that
@@ -27,7 +27,7 @@ async function Header() {
   return (
     <TopNav
       credits={Math.max(usage.limit - usage.used, 0)}
-      avatarSrc={sampleAvatar}
+      account={<AccountMenu variant="header" />}
       links={[
         { href: "/", label: "Studio", icon: <Box {...icon} />, active: true },
         { href: "/pricing", label: "Pricing", icon: <Tag {...icon} /> },

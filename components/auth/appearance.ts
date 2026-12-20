@@ -46,7 +46,8 @@ export const authFormAppearance = {
     formFieldInputShowPasswordButton: "mr-3 text-ink [&_svg]:size-5",
     formFieldAction: "font-sans text-sm text-ink underline underline-offset-4",
     formButtonPrimary:
-      "h-14 rounded-full bg-ink font-sans text-lg font-medium normal-case text-cream shadow-none hovered:bg-ink/85",
+      "h-14 rounded-full bg-ink bg-none font-sans text-lg font-medium normal-case text-cream shadow-none hovered:bg-ink/85",
+    buttonArrowIcon: "hidden",
     dividerRow: "gap-4",
     dividerLine: "bg-line-soft",
     dividerText: "font-mono text-sm uppercase tracking-label text-ink-muted",

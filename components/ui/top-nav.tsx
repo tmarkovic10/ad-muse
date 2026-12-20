@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Bell, ChevronDown } from "lucide-react";
-import { Avatar } from "./avatar";
+import { Bell } from "lucide-react";
 import { cx, focusRing } from "./cx";
 import { IconButton } from "./icon-button";
 import { Logo } from "./logo";
@@ -11,8 +10,10 @@ export type TopNavLink = { href: string; label: string; icon: ReactNode; active?
 
 type TopNavProps = {
   links: TopNavLink[];
-  credits: number;
-  avatarSrc: string;
+  /** Credits left this month. Leave out when signed out. */
+  credits?: number;
+  /** The account menu trigger, such as the avatar. Leave out when signed out. */
+  account?: ReactNode;
   className?: string;
 };
 
@@ -34,14 +35,21 @@ function NavLink({ link, className }: { link: TopNavLink; className?: string }) 
   );
 }
 
-/** The app header. Presentational: the caller passes credits and the avatar. */
-export function TopNav({ links, credits, avatarSrc, className }: TopNavProps) {
+/**
+ * The app header. Presentational: the caller passes credits and the account menu.
+ * Signed out it shows only the logo and the links, centered.
+ */
+export function TopNav({ links, credits, account, className }: TopNavProps) {
+  const signedIn = credits !== undefined || account !== undefined;
+
   return (
     <header className={cx("rounded-xl border border-line px-3 py-3 lg:px-7", className)}>
       <div className="flex items-center gap-2 lg:gap-4">
-        <Link href="/" className={cx("rounded-sm", focusRing)}>
-          <Logo className="[&_svg]:h-6 [&_svg]:w-12 lg:[&_svg]:h-8 lg:[&_svg]:w-16" />
-        </Link>
+        <div className={cx("flex", !signedIn && "lg:flex-1")}>
+          <Link href="/" className={cx("rounded-sm", focusRing)}>
+            <Logo className="[&_svg]:h-6 [&_svg]:w-12 lg:[&_svg]:h-8 lg:[&_svg]:w-16" />
+          </Link>
+        </div>
 
         <nav aria-label="Main" className="mx-auto hidden items-center gap-6 lg:flex">
           {links.map((link) => (
@@ -49,22 +57,21 @@ export function TopNav({ links, credits, avatarSrc, className }: TopNavProps) {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-6">
-          <Pill variant="credits" className="px-3 lg:px-4">
-            {credits}
-            <span className="hidden lg:inline">credits</span>
-            <span className="sr-only lg:hidden">credits</span>
-          </Pill>
-          <IconButton label="Notifications" variant="round" icon={<Bell strokeWidth={1.75} />} className="max-lg:size-9" />
-          <button
-            type="button"
-            aria-label="Account menu"
-            className={cx("flex items-center gap-2 rounded-full transition hovered:opacity-80", focusRing)}
-          >
-            <Avatar src={avatarSrc} alt="" size={36} className="lg:size-12" />
-            <ChevronDown aria-hidden className="hidden size-5 lg:block" strokeWidth={1.75} />
-          </button>
-        </div>
+        {signedIn ? (
+          <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-6">
+            {credits !== undefined ? (
+              <Pill variant="credits" className="px-3 lg:px-4">
+                {credits}
+                <span className="hidden lg:inline">credits</span>
+                <span className="sr-only lg:hidden">credits</span>
+              </Pill>
+            ) : null}
+            <IconButton label="Notifications" variant="round" icon={<Bell strokeWidth={1.75} />} className="max-lg:size-9" />
+            {account}
+          </div>
+        ) : (
+          <div aria-hidden className="hidden lg:block lg:flex-1" />
+        )}
       </div>
 
       <nav aria-label="Main" className="mt-3 grid grid-cols-2 gap-2 lg:hidden">

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   Box,
+  ChevronDown,
   Download,
   Ellipsis,
   House,
@@ -20,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ActionCard } from "@/components/ui/action-card";
+import { Avatar } from "@/components/ui/avatar";
 import { Barcode } from "@/components/ui/barcode";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -48,6 +50,16 @@ export const metadata = { title: "Design system · AdMuse" };
 
 const icon = { strokeWidth: 1.75, "aria-hidden": true } as const;
 
+/** The header's account trigger at rest. The studio passes Clerk's UserButton instead. */
+function AvatarTrigger() {
+  return (
+    <span className="flex items-center gap-2">
+      <Avatar src={placeholders.avatar} alt="" size={36} className="lg:size-12" />
+      <ChevronDown aria-hidden className="hidden size-5 lg:block" strokeWidth={1.75} />
+    </span>
+  );
+}
+
 const ASPECTS = [
   { value: "1:1", label: "1:1" },
   { value: "4:5", label: "4:5" },
@@ -69,7 +81,7 @@ export default function DesignSystemPage() {
     <main className="mx-auto flex w-full max-w-362 flex-col gap-5 px-4 py-4 md:px-6 md:py-5">
       <TopNav
         credits={240}
-        avatarSrc={placeholders.avatar}
+        account={<AvatarTrigger />}
         links={[
           { href: "/design-system#studio", label: "Studio", icon: <Box {...icon} /> },
           { href: "/design-system", label: "Pricing", icon: <Tag {...icon} />, active: true },
@@ -360,7 +372,7 @@ function States() {
           <StateCell label="studio active">
             <TopNav
               credits={240}
-              avatarSrc={placeholders.avatar}
+              account={<AvatarTrigger />}
               className="w-full max-w-5xl"
               links={[
                 { href: "/design-system#states", label: "Studio", icon: <Box {...icon} />, active: true },

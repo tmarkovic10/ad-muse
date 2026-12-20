@@ -21,5 +21,3 @@ export const photoIds = {
   coffeeCup: "1514432324607-a09d9b4aefdd", // PLACEHOLDER
   coffeeTable: "1509042239860-f550ce710b93", // PLACEHOLDER
 };
-
-export const sampleAvatar = unsplash("1494790108377-be9c29b29330", 96, 96); // PLACEHOLDER

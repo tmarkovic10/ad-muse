@@ -33,7 +33,7 @@ export function ChatsDrawer({ chats, now }: ChatsDrawerProps) {
         New chat
       </Link>
       <Sheet open={open} onOpenChange={setOpen} title="Chats">
-        <ChatSidebar chats={chats} now={now} onNavigate={() => setOpen(false)} showBarcode={false} />
+        <ChatSidebar chats={chats} now={now} onNavigate={() => setOpen(false)} />
       </Sheet>
     </div>
   );

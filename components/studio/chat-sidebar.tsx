@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Plus } from "lucide-react";
 import type { ChatSummary } from "@/lib/data/types";
-import { Barcode } from "@/components/ui/barcode";
 import { buttonClasses } from "@/components/ui/button";
+import { AccountMenu } from "./account-menu";
 import { ChatListItem } from "./chat-list-item";
 import { formatListTime } from "./format";
 
@@ -14,12 +14,10 @@ type ChatSidebarProps = {
   /** The request time, so "today" means the same thing on the server and in the browser. */
   now: Date;
   onNavigate?: () => void;
-  /** The decorative barcode at the bottom. Off in the phone drawer. */
-  showBarcode?: boolean;
 };
 
-/** New chat, then the user's recent chats. The current chat comes from the URL. */
-export function ChatSidebar({ chats, now, onNavigate, showBarcode = true }: ChatSidebarProps) {
+/** New chat, the user's recent chats, then the account menu. The current chat comes from the URL. */
+export function ChatSidebar({ chats, now, onNavigate }: ChatSidebarProps) {
   const pathname = usePathname();
 
   return (
@@ -52,7 +50,9 @@ export function ChatSidebar({ chats, now, onNavigate, showBarcode = true }: Chat
         )}
       </div>
 
-      {showBarcode ? <Barcode className="h-6 w-32" /> : null}
+      <div className="border-t border-line-soft pt-3">
+        <AccountMenu variant="sidebar" />
+      </div>
     </nav>
   );
 }

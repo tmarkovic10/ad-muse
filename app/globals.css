@@ -1,3 +1,7 @@
+/* Clerk's styles sit in their own layer before utilities, so our element classes win
+   (cssLayerName on ClerkProvider, prompts/03-auth.md). */
+@layer theme, base, clerk, components, utilities;
+
 @import "tailwindcss";
 
 /*
@@ -27,6 +31,9 @@
   --text-display: 4.5rem;
   --text-display--line-height: 0.95;
   --text-display--font-weight: 700;
+  --text-display-md: 4rem; /* P sign in and sign up headings */
+  --text-display-md--line-height: 1;
+  --text-display-md--font-weight: 700;
   --text-display-sm: 3rem;
   --text-display-sm--line-height: 0.95;
   --text-display-sm--font-weight: 700;

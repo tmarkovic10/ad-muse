@@ -34,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${spaceGrotesk.variable} ${inter.variable} ${spaceMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <ClerkProvider appearance={{ variables: clerkVariables }}>{children}</ClerkProvider>
+        <ClerkProvider appearance={{ cssLayerName: "clerk", variables: clerkVariables }}>{children}</ClerkProvider>
       </body>
     </html>
   );
