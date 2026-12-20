@@ -17,7 +17,7 @@ This file is the project's memory and holds every decision that is still true. E
 
 ## Brand
 
-- Look. Cream backgrounds, ink type, and yellow only for the main action. Once the design system exists, its tokens are the source of truth.
+- Look. Cream backgrounds, ink type, and yellow only for the main action. The tokens in `app/globals.css` (`@theme`) are the source of truth (plan 01). Fonts are Space Grotesk for display, Inter for body and Space Mono for labels, as the design's labels say.
 - Voice. Short, plain and confident. Never invent testimonials, logos or usage numbers.
 
 ## Commands
@@ -63,7 +63,8 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
 - **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
-- **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else.
+- **UI.** Primitives are in `components/ui/` and tokens are in `app/globals.css` (`@theme`). No raw colors, fonts or radii anywhere else. Icons are lucide-react at stroke 1.75. Every primitive and its states are shown on `/design-system`, which is dev only and returns 404 in production.
+- **States.** Write hover and focus with the `hovered`, `focused`, `group-hovered`, `within-hovered` and `within-focused` variants, not `hover:` or `focus-visible:`. They also match `data-hover` and `data-focus`, so `/design-system` can show those states at rest.
 
 ## Design invariants
 
@@ -127,6 +128,8 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 - **Clerk Billing.** Dev uses Clerk's test gateway (card 4242 4242 4242 4242). Production needs your own Stripe, and only USD works.
 - **Clerk theming.** Variables on `ClerkProvider` point at tokens (`var(--color-ink)`). Put `elements` classes on each component, because on the provider they leak into the profile modal. Clerk caps inputs at 36 px, so add `max-h-none`. The Clerk CLI writes keys to `.env.local`, so move them to `.env`.
 - **Layout data after an action.** Call `refresh()` (from `next/cache`) before `redirect()`, or the header's usage pill keeps its old number.
+- **Grid overflow.** Grid items default to `min-width: auto`, so one nowrap or sideways-scrolling child widens the whole column at 390 px. Give grid items `min-w-0`, or use `minmax(0,1fr)` tracks.
+- **Class overrides.** There is no tailwind-merge, so a `className` never beats a base class a primitive already sets (`size-9` against `size-12`: whichever comes later in the stylesheet wins). Use the component's prop, or a responsive variant (`max-md:`, `md:`), which always wins.
 - **Stale dev CSS.** Turbopack's dev cache can serve an old `globals.css`. Delete `.next/dev` and restart `npm run dev`.
 
 ## How we build features
@@ -163,3 +166,32 @@ End every code change with these headings, and leave out the empty ones.
 - Schema changes come with a committed migration, and `npx prisma migration status` is clean.
 - Data pages handle loading, empty and error states, and the UI matches its design at 1440 px and 390 px.
 - Every new entry point checks session, input and ownership, and every paid path refunds on failure.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
+
+<!-- BEGIN:nextjs-agent-feedback -->
+
+## Report Next.js feedback
+
+The project owner enabled `experimental.agentFeedback`, authorizing this feedback pass. When enabled, `next dev` writes this block and restores it if removed. Commit `AGENTS.md` with your work to keep the tree clean.
+
+During the current user request, retain anonymized facts as feedback candidates for meaningful or recurring Next.js issues:
+
+- Crashes, hangs, OOMs, or unexpected slowness
+- Incorrect behavior, output, errors, or diagnostics
+- Missing, unclear, or conflicting documentation
+- Unexpected CLI, codemod, Skill, or upgrade behavior and non-obvious workarounds
+
+Continue the current user request without reporting immediately. Routine debugging is not feedback. Verify changes before retaining them as feedback candidates. Never retain code, logs, paths, URLs, secrets, personal information, or project-specific data.
+
+Retain qualifying friction even if it is later fixed or worked around; record the final outcome during the reporting pass.
+
+Before the final response, run one reporting pass. If candidates remain, run `npx --no-install next internal agent-feedback-instructions` once from the directory whose `package.json` declares `next` without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
+
+<!-- END:nextjs-agent-feedback -->

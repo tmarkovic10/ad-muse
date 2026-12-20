@@ -1,26 +1,133 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * AdMuse design tokens. The only place raw colors, fonts and radii live.
+ * Every value maps to prompts/01-design-system.md. D = from the design, P = proposed.
+ */
+
+@theme {
+  /* Colors */
+  --color-cream: #faf6ed; /* D page and card background */
+  --color-ink: #0b0f1a; /* D text, primary, active nav */
+  --color-mint: #cdefe4; /* D ghost, PRO, selected chip, icon tiles */
+  --color-teal: #6ecfc0; /* D checkbox, dots, glows, focus ring */
+  --color-yellow: #ffd45c; /* D the main action only */
+  --color-teal-deep: #1fb89c; /* P logo, bolts on mint */
+  --color-sand: #efeae0; /* P quiet fill, hover on outline items */
+  --color-line: rgb(11 15 26 / 0.28); /* P card and input borders */
+  --color-line-soft: rgb(11 15 26 / 0.12); /* P dividers */
+  --color-ink-muted: rgb(11 15 26 / 0.6); /* P captions, placeholders */
+  --color-danger: #c2410c; /* P input errors */
+  --color-glow: var(--color-teal); /* P decorative streaks */
+
+  /* Type scale */
+  --text-specimen: 8rem;
+  --text-specimen--line-height: 1;
+  --text-specimen--font-weight: 700;
+  --text-display: 4.5rem;
+  --text-display--line-height: 0.95;
+  --text-display--font-weight: 700;
+  --text-display-sm: 3rem;
+  --text-display-sm--line-height: 0.95;
+  --text-display-sm--font-weight: 700;
+  --text-h1: 3rem;
+  --text-h1--line-height: 1;
+  --text-h1--font-weight: 700;
+  --text-h2: 1.5rem;
+  --text-h2--line-height: 1.2;
+  --text-h2--font-weight: 600;
+  --text-logo: 1.75rem;
+  --text-logo--line-height: 1;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+
+  /* Tracking */
+  --tracking-eyebrow: 0.32em;
+  --tracking-label: 0.04em;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* Glow */
+  --blur-glow: 7px;
+  --shadow-glow: 0 0 0 2px var(--color-teal), 0 0 18px rgb(110 207 192 / 0.45);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Fonts come from next/font variables set on <html> in app/layout.tsx. */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/*
+ * State variants. Each also matches a data attribute, so the design system page
+ * can show a state at rest (data-hover, data-focus) without a pointer.
+ */
+@custom-variant hovered {
+  &:hover:not(:disabled) {
+    @slot;
+  }
+  &[data-hover] {
+    @slot;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@custom-variant group-hovered {
+  :where(.group):hover:not(:disabled) & {
+    @slot;
+  }
+  :where(.group)[data-hover] & {
+    @slot;
+  }
+}
+
+@custom-variant focused {
+  &:focus-visible {
+    @slot;
+  }
+  &[data-focus] {
+    @slot;
+  }
+}
+
+@custom-variant within-hovered {
+  &:hover {
+    @slot;
+  }
+  &:has([data-hover]) {
+    @slot;
+  }
+}
+
+@custom-variant within-focused {
+  &:has(:focus-visible) {
+    @slot;
+  }
+  &:has([data-focus]) {
+    @slot;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-cream font-sans text-body text-ink;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
 }
