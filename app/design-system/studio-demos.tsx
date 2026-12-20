@@ -1,0 +1,100 @@
+import type { ReactNode } from "react";
+import { Panel } from "@/components/ui/panel";
+import { AdTile } from "@/components/studio/ad-tile";
+import { ChatListItem } from "@/components/studio/chat-list-item";
+import { ChatSidebar } from "@/components/studio/chat-sidebar";
+import { MessageBubble } from "@/components/studio/message-bubble";
+import type { Asset } from "@/lib/data/types";
+import { placeholders } from "./placeholders";
+
+const perfume: Asset = {
+  id: "demo-perfume",
+  url: placeholders.perfume,
+  alt: "Perfume bottle (placeholder photo)",
+  width: 1200,
+  height: 1500,
+};
+
+const statuses = [
+  { status: "queued", label: "waiting" },
+  { status: "running", label: "generating" },
+  { status: "succeeded", label: "done" },
+  { status: "failed", label: "failed" },
+] as const;
+
+function Cell({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      {children}
+      <span className="font-mono text-xs uppercase text-ink-muted">{label}</span>
+    </div>
+  );
+}
+
+function Row({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t border-line-soft py-5 first:border-t-0 first:pt-0 md:grid-cols-[10rem_minmax(0,1fr)]">
+      <h3 className="font-display text-lg font-semibold uppercase">{name}</h3>
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-4">{children}</div>
+    </div>
+  );
+}
+
+/** The studio's pieces in every state, for checking them at rest. */
+export function StudioDemos() {
+  const now = new Date("2026-12-20T12:00:00Z");
+  return (
+    <Panel title="Studio" id="studio">
+      <Row name="Ad tile">
+        {statuses.map(({ status, label }) => (
+          <Cell key={status} label={label}>
+            <AdTile status={status} asset={perfume} className="size-32" />
+          </Cell>
+        ))}
+        <Cell label="done, selected">
+          <AdTile status="succeeded" asset={perfume} selected className="size-32" />
+        </Cell>
+      </Row>
+
+      <Row name="Ad, large">
+        {statuses.map(({ status, label }) => (
+          <Cell key={status} label={label}>
+            <AdTile status={status} asset={perfume} size="large" sizes="200px" className="aspect-[4/5] w-48" />
+          </Cell>
+        ))}
+      </Row>
+
+      <Row name="Chat row">
+        <ul className="w-80 max-w-full">
+          <ChatListItem
+            chat={{ id: "demo-1", title: "Perfume Campaign", thumbnailUrl: placeholders.perfume, updatedAt: now }}
+            time="10:24"
+            active
+          />
+        </ul>
+        <ul className="w-80 max-w-full">
+          <ChatListItem
+            chat={{ id: "demo-2", title: "Sneaker Launch", thumbnailUrl: placeholders.silk, updatedAt: now }}
+            time="Oct 26"
+          />
+        </ul>
+        <ul className="w-80 max-w-full">
+          <ChatListItem chat={{ id: "demo-3", title: "No photo yet", thumbnailUrl: null, updatedAt: now }} time="Oct 20" />
+        </ul>
+      </Row>
+
+      <Row name="Messages">
+        <ol className="flex w-full max-w-xl flex-col gap-5">
+          <MessageBubble role="user" text="Create a luxury perfume campaign for our new fragrance." time="10:24" />
+          <MessageBubble role="assistant" text="Perfect. Here are 3 ad concepts for your perfume." time="10:25" />
+        </ol>
+      </Row>
+
+      <Row name="Sidebar, empty">
+        <div className="h-64 w-80 max-w-full">
+          <ChatSidebar chats={[]} now={now} />
+        </div>
+      </Row>
+    </Panel>
+  );
+}

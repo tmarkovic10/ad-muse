@@ -1,0 +1,58 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Plus } from "lucide-react";
+import type { ChatSummary } from "@/lib/data/types";
+import { Barcode } from "@/components/ui/barcode";
+import { buttonClasses } from "@/components/ui/button";
+import { ChatListItem } from "./chat-list-item";
+import { formatListTime } from "./format";
+
+type ChatSidebarProps = {
+  chats: ChatSummary[];
+  /** The request time, so "today" means the same thing on the server and in the browser. */
+  now: Date;
+  onNavigate?: () => void;
+  /** The decorative barcode at the bottom. Off in the phone drawer. */
+  showBarcode?: boolean;
+};
+
+/** New chat, then the user's recent chats. The current chat comes from the URL. */
+export function ChatSidebar({ chats, now, onNavigate, showBarcode = true }: ChatSidebarProps) {
+  const pathname = usePathname();
+
+  return (
+    <nav aria-label="Chats" className="flex h-full min-h-0 flex-col gap-5">
+      <Link
+        href="/"
+        onClick={onNavigate}
+        className={buttonClasses({ variant: "ghost", className: "w-full border-[1.5px] border-ink/70 [&_svg]:size-5" })}
+      >
+        <Plus aria-hidden strokeWidth={1.75} />
+        New chat
+      </Link>
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <h2 className="border-b border-line-soft pb-3 font-mono text-sm uppercase tracking-label text-ink-muted">Recent</h2>
+        {chats.length === 0 ? (
+          <p className="py-4 text-sm text-ink-muted">No chats yet. Start one with New chat.</p>
+        ) : (
+          <ul className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-3">
+            {chats.map((chat) => (
+              <ChatListItem
+                key={chat.id}
+                chat={chat}
+                time={formatListTime(chat.updatedAt, now)}
+                active={pathname === `/chat/${chat.id}`}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {showBarcode ? <Barcode className="mx-auto h-6 w-32" /> : null}
+    </nav>
+  );
+}

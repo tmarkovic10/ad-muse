@@ -41,6 +41,7 @@ import { TopNav } from "@/components/ui/top-nav";
 import { FavoriteDemo, SheetDemo } from "./demos";
 import { palette, placeholders, proposedColors } from "./placeholders";
 import { SpacingScale } from "./spacing-scale";
+import { StudioDemos } from "./studio-demos";
 import { TypeSpecimen } from "./type-specimen";
 
 export const metadata = { title: "Design system · AdMuse" };
@@ -369,6 +370,8 @@ function States() {
           </StateCell>
         </StateRow>
       </Panel>
+
+      <StudioDemos />
 
       <Panel title="More tokens">
         <StateRow name="Proposed colors">

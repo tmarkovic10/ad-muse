@@ -1,0 +1,41 @@
+import type { ReactNode } from "react";
+import { UserRound } from "lucide-react";
+import { Logo } from "@/components/ui/logo";
+import { cx } from "@/components/ui/cx";
+
+type MessageBubbleProps = {
+  role: "user" | "assistant";
+  text: string;
+  /** Already formatted, for example "10:24". */
+  time: string;
+  /** Shown under the bubble, for example the variations. */
+  children?: ReactNode;
+};
+
+/** One chat message: an avatar, a bordered bubble and its time. */
+export function MessageBubble({ role, text, time, children }: MessageBubbleProps) {
+  return (
+    <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 md:gap-x-4">
+      <span
+        className={cx(
+          "grid size-10 place-items-center rounded-full",
+          role === "user" ? "bg-mint" : "border border-line-soft bg-cream [&_svg]:h-4 [&_svg]:w-8",
+        )}
+      >
+        {role === "user" ? (
+          <UserRound aria-hidden className="size-5" strokeWidth={1.75} />
+        ) : (
+          <Logo showWordmark={false} />
+        )}
+      </span>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-1 rounded-lg border border-line px-4 py-3 md:px-5">
+        <p className="min-w-0 flex-1 whitespace-pre-line text-body">
+          <span className="sr-only">{role === "user" ? "You: " : "AdMuse: "}</span>
+          {text}
+        </p>
+        <span className="ml-auto font-mono text-xs text-ink-muted">{time}</span>
+      </div>
+      {children ? <div className="col-start-2 min-w-0">{children}</div> : null}
+    </li>
+  );
+}

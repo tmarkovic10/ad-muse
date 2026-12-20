@@ -1,0 +1,40 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { PanelLeft, Plus } from "lucide-react";
+import type { ChatSummary } from "@/lib/data/types";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
+import { ChatSidebar } from "./chat-sidebar";
+
+type ChatsDrawerProps = {
+  chats: ChatSummary[];
+  now: Date;
+};
+
+/** Below lg: a "Chats" button that opens the sidebar in a sheet, and New chat. */
+export function ChatsDrawer({ chats, now }: ChatsDrawerProps) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="flex items-center justify-between gap-3 lg:hidden">
+      <Button
+        variant="secondary"
+        size="sm"
+        icon={<PanelLeft aria-hidden strokeWidth={1.75} className="size-4" />}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+      >
+        Chats
+      </Button>
+      <Link href="/" className={buttonClasses({ variant: "ghost", size: "sm" })}>
+        <Plus aria-hidden strokeWidth={1.75} className="size-4" />
+        New chat
+      </Link>
+      <Sheet open={open} onOpenChange={setOpen} title="Chats">
+        <ChatSidebar chats={chats} now={now} onNavigate={() => setOpen(false)} showBarcode={false} />
+      </Sheet>
+    </div>
+  );
+}
