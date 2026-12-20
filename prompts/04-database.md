@@ -21,6 +21,7 @@ The six tables from `docs/data-model.md` (User, Chat, Message, Asset, Generation
 - **No Workspace table** (your choice). `docs/data-model.md` opens with a "Plan 19 (teams)" note that puts a `Workspace` above every row, but no plan 19 exists, and the diagram and table specs have no Workspace. The migration builds the diagram and tables as specified, owned by `userId`. The plan 19 text moves to an open question in §8 of the doc. Adding teams later is an expand → backfill → contract migration, as the note itself describes.
 - **Enums are Prisma enums: `text` columns with a generated CHECK** (your choice). Prisma 8 (rc.29) can declare a `native_enum` but can't type a column with one (`PSL_UNSUPPORTED_FIELD_TYPE`). `@@type("pg/text@1")` enums store the same values, and the planner adds `CHECK ("status" IN ('queued', …))`. The doc's partial-index predicates are written `status IN ('queued', 'running')` instead of `= ANY (ARRAY['queued'::"GenerationStatus", …])`.
 - **Seeded images use `samples/…` public ids** (your choice). Each seeded Asset has `publicId` `samples/<file>/<assetId>` and `cloudinaryAssetId` `sample-<assetId>` (both unique), with the real width, height and byte size of the PNG. `lib/data/images.ts` turns a `samples/` public id into `/samples/<file>.png`. It is the one place the Cloudinary plan replaces with signed URLs. No URL is stored (data model §3).
+- **camelCase columns are quoted inside `@@check`** (found at build time). The expression is raw SQL, so an unquoted `parentId` folds to `parentid` and the migration fails. `"parentId"` is written instead.
 - **Dependencies, pinned exactly** (your approval): `@prisma/orm-postgres`, `@prisma/orm-framework`, `@prisma/orm-family-sql`, `@prisma/orm-target-postgres` and `@prisma/orm-toolchain` at `8.0.0-rc.29`, which is the version the installed `prisma@8.0.0-rc.45` CLI ships and the skill describes. Also `dotenv` (`prisma.config.ts` loads `.env`) and `tsx` (dev, runs the seed and check scripts). Their exact versions are written in at install.
 - **Capabilities `+postgres17`.** The database is Prisma Postgres on PostgreSQL 17.2 (read with `select version()`), and it holds no tables yet.
 - **Ids are `Uuid` columns generated as uuid v7 by the client** (`@onCreate(uuid(7))`). PostgreSQL 17 has no `uuidv7()` default, and every insert goes through the ORM.
@@ -137,7 +138,7 @@ model Message {
   @@index([chatId, createdAt])
   @@check(expression: sql`text IS NULL OR char_length(text) BETWEEN 1 AND 500`, name: "Message_text_length")
   @@check(expression: sql`action NOT IN ('generate', 'edit') OR text IS NOT NULL`, name: "Message_text_required")
-  @@check(expression: sql`(action = 'generate') = (sourceAssetId IS NULL)`, name: "Message_source_matches_action")
+  @@check(expression: sql`(action = 'generate') = ("sourceAssetId" IS NULL)`, name: "Message_source_matches_action")
 }
 
 model Asset {
@@ -165,8 +166,8 @@ model Asset {
   @@check(expression: sql`kind = 'result' OR (format IN ('jpg', 'png', 'webp') AND bytes <= 10485760)`, name: "Asset_upload_file")
   @@check(expression: sql`kind = 'result' OR headline IS NULL`, name: "Asset_headline_on_result")
   @@check(expression: sql`headline IS NULL OR char_length(headline) <= 80`, name: "Asset_headline_length")
-  @@check(expression: sql`(kind = 'upload') = (parentId IS NULL)`, name: "Asset_parent_matches_kind")
-  @@check(expression: sql`(kind = 'upload') = (generationId IS NULL)`, name: "Asset_generation_matches_kind")
+  @@check(expression: sql`(kind = 'upload') = ("parentId" IS NULL)`, name: "Asset_parent_matches_kind")
+  @@check(expression: sql`(kind = 'upload') = ("generationId" IS NULL)`, name: "Asset_generation_matches_kind")
 }
 
 model Generation {
@@ -197,14 +198,14 @@ model Generation {
   @@index([createdAt], where: sql`status IN ('queued', 'running')`, name: "Generation_live")
   @@index([sourceAssetId, action], unique: true, where: sql`action IN ('fill', 'upscale') AND status IN ('queued', 'running', 'succeeded')`, name: "Generation_one_rendition")
   @@check(expression: sql`cost >= 0`, name: "Generation_cost_nonnegative")
-  @@check(expression: sql`(action IN ('fill', 'upscale')) = (messageId IS NULL)`, name: "Generation_message_matches_action")
+  @@check(expression: sql`(action IN ('fill', 'upscale')) = ("messageId" IS NULL)`, name: "Generation_message_matches_action")
   @@check(expression: sql`prompt IS NULL OR char_length(prompt) BETWEEN 1 AND 4000`, name: "Generation_prompt_length")
   @@check(expression: sql`direction IS NULL OR direction ~ '^[a-z]+(-[a-z]+)*-v[0-9]+$'`, name: "Generation_direction_key")
   @@check(expression: sql`direction IS NULL OR prompt IS NOT NULL`, name: "Generation_direction_needs_prompt")
   @@check(expression: sql`(status = 'failed') = (error IS NOT NULL)`, name: "Generation_error_iff_failed")
   @@check(expression: sql`error IS NULL OR char_length(error) <= 300`, name: "Generation_error_length")
-  @@check(expression: sql`(status IN ('succeeded', 'failed')) = (finishedAt IS NOT NULL)`, name: "Generation_finished_iff_done")
-  @@check(expression: sql`status <> 'queued' OR startedAt IS NULL`, name: "Generation_queued_not_started")
+  @@check(expression: sql`(status IN ('succeeded', 'failed')) = ("finishedAt" IS NOT NULL)`, name: "Generation_finished_iff_done")
+  @@check(expression: sql`status <> 'queued' OR "startedAt" IS NULL`, name: "Generation_queued_not_started")
 }
 
 model UsageMonth {
@@ -236,10 +237,10 @@ No generations, no Cloudinary calls. Database: one Prisma Postgres instance, a f
 
 ## Steps
 
-- [ ] 0. Commit the pending sample-photo work that's already in the tree (`lib/data/sample*.ts`, `public/samples/`, the auth pages, the design system and `next.config.ts`) as its own commit first, so this plan's commits hold only its own changes. (check: `git status` shows only `docs/`, the Prisma skill folders and `prisma.config.ts` untracked)
-- [ ] 1. Install the pinned dependencies. (check: `npm ls @prisma/orm-postgres dotenv tsx` shows the exact versions and one copy of each)
-- [ ] 2. `prisma.config.ts` in envelope form (keeps its `skills` block, adds `import "dotenv/config"`, `ormConfig({ contract: "./prisma/contract.prisma", db: { connection: process.env["DATABASE_URL"]! } })`), `prisma/contract.prisma` as above, then `npx prisma contract emit`. (check: emit prints no warnings, and `contract.json` and `contract.d.ts` exist)
-- [ ] 3. `npx prisma migration plan --name init`, then read `migration show` and confirm every rule in data model §3 is in the SQL. (check: 25 CHECKs, both partial indexes with their `WHERE`, the composite foreign keys with `CASCADE` and `NO ACTION` as above)
+- [x] 0. Commit the pending sample-photo work that's already in the tree (`lib/data/sample*.ts`, `public/samples/`, the auth pages, the design system and `next.config.ts`) as its own commit first, so this plan's commits hold only its own changes. (check: `git status` shows only `docs/`, the Prisma skill folders and `prisma.config.ts` untracked)
+- [x] 1. Install the pinned dependencies. (check: `npm ls @prisma/orm-postgres dotenv tsx` shows the exact versions and one copy of each)
+- [x] 2. `prisma.config.ts` in envelope form (keeps its `skills` block, adds `import "dotenv/config"`, `ormConfig({ contract: "./prisma/contract.prisma", db: { connection: process.env["DATABASE_URL"]! } })`), `prisma/contract.prisma` as above, then `npx prisma contract emit`. (check: emit prints no warnings, and `contract.json` and `contract.d.ts` exist)
+- [x] 3. `npx prisma migration plan --name init`, then read `migration show` and confirm every rule in data model §3 is in the SQL. (check: 25 CHECKs, both partial indexes with their `WHERE`, the composite foreign keys with `CASCADE` and `NO ACTION` as above)
 - [ ] 4. `npx prisma db migrate`. (check: `npx prisma migration status` is clean, and `npx prisma db verify` exits 0)
 - [ ] 5. `prisma/db.ts`: one `postgres({ contract, url })` client, kept on `globalThis` in development. Add `scripts/check-db.ts` and `npm run check:db`: inside a transaction it always rolls back, it inserts rows that break the rules and checks each is refused with the expected `sqlState`. (check: the script passes and leaves no rows)
 - [ ] 6. `lib/plans.ts` (Free and Pro numbers), `lib/data/images.ts`, and `lib/data/studio.ts` reading the database. Delete `lib/data/sample.ts`, whose content moves to the seed. (check: lint and typecheck)

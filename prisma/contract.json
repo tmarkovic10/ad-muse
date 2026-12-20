@@ -1142,8 +1142,8 @@
             "Asset": {
               "checks": [
                 {
-                  "expression": "(kind = 'upload') = (generationId IS NULL)",
-                  "name": "Asset_generation_matches_kind_7cfb32b5",
+                  "expression": "(kind = 'upload') = (\"generationId\" IS NULL)",
+                  "name": "Asset_generation_matches_kind_f7f16ed0",
                   "prefix": "Asset_generation_matches_kind"
                 },
                 {
@@ -1162,8 +1162,8 @@
                   "prefix": "Asset_kind_check"
                 },
                 {
-                  "expression": "(kind = 'upload') = (parentId IS NULL)",
-                  "name": "Asset_parent_matches_kind_b824f32e",
+                  "expression": "(kind = 'upload') = (\"parentId\" IS NULL)",
+                  "name": "Asset_parent_matches_kind_f407f4fa",
                   "prefix": "Asset_parent_matches_kind"
                 },
                 {
@@ -1549,13 +1549,13 @@
                   "prefix": "Generation_error_length"
                 },
                 {
-                  "expression": "(status IN ('succeeded', 'failed')) = (finishedAt IS NOT NULL)",
-                  "name": "Generation_finished_iff_done_540eb447",
+                  "expression": "(status IN ('succeeded', 'failed')) = (\"finishedAt\" IS NOT NULL)",
+                  "name": "Generation_finished_iff_done_bed5a4a2",
                   "prefix": "Generation_finished_iff_done"
                 },
                 {
-                  "expression": "(action IN ('fill', 'upscale')) = (messageId IS NULL)",
-                  "name": "Generation_message_matches_action_368938c6",
+                  "expression": "(action IN ('fill', 'upscale')) = (\"messageId\" IS NULL)",
+                  "name": "Generation_message_matches_action_6e9e3efe",
                   "prefix": "Generation_message_matches_action"
                 },
                 {
@@ -1564,8 +1564,8 @@
                   "prefix": "Generation_prompt_length"
                 },
                 {
-                  "expression": "status <> 'queued' OR startedAt IS NULL",
-                  "name": "Generation_queued_not_started_967d5bcd",
+                  "expression": "status <> 'queued' OR \"startedAt\" IS NULL",
+                  "name": "Generation_queued_not_started_e14ab5d5",
                   "prefix": "Generation_queued_not_started"
                 },
                 {
@@ -1854,8 +1854,8 @@
                   "prefix": "Message_action_check"
                 },
                 {
-                  "expression": "(action = 'generate') = (sourceAssetId IS NULL)",
-                  "name": "Message_source_matches_action_65eaba67",
+                  "expression": "(action = 'generate') = (\"sourceAssetId\" IS NULL)",
+                  "name": "Message_source_matches_action_ba9a20ac",
                   "prefix": "Message_source_matches_action"
                 },
                 {
@@ -2202,7 +2202,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b1c4ebcbbb3b53dde4769be8e614a8753b199b01d7a41e3a010fd26179fc1273"
+    "storageHash": "ef1a4d56010a79f6f63a5d1e319196227fe178ca762f570f843b07260f1cfbf7"
   },
   "execution": {
     "executionHash": "ff546d76843be62e0953c8433874407729c5284555d434c6c293cd3049de867a",

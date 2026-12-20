@@ -85,7 +85,7 @@ model Message {
   @@index([chatId, createdAt])
   @@check(expression: sql`text IS NULL OR char_length(text) BETWEEN 1 AND 500`, name: "Message_text_length")
   @@check(expression: sql`action NOT IN ('generate', 'edit') OR text IS NOT NULL`, name: "Message_text_required")
-  @@check(expression: sql`(action = 'generate') = (sourceAssetId IS NULL)`, name: "Message_source_matches_action")
+  @@check(expression: sql`(action = 'generate') = ("sourceAssetId" IS NULL)`, name: "Message_source_matches_action")
 }
 
 model Asset {
@@ -113,8 +113,8 @@ model Asset {
   @@check(expression: sql`kind = 'result' OR (format IN ('jpg', 'png', 'webp') AND bytes <= 10485760)`, name: "Asset_upload_file")
   @@check(expression: sql`kind = 'result' OR headline IS NULL`, name: "Asset_headline_on_result")
   @@check(expression: sql`headline IS NULL OR char_length(headline) <= 80`, name: "Asset_headline_length")
-  @@check(expression: sql`(kind = 'upload') = (parentId IS NULL)`, name: "Asset_parent_matches_kind")
-  @@check(expression: sql`(kind = 'upload') = (generationId IS NULL)`, name: "Asset_generation_matches_kind")
+  @@check(expression: sql`(kind = 'upload') = ("parentId" IS NULL)`, name: "Asset_parent_matches_kind")
+  @@check(expression: sql`(kind = 'upload') = ("generationId" IS NULL)`, name: "Asset_generation_matches_kind")
 }
 
 model Generation {
@@ -145,14 +145,14 @@ model Generation {
   @@index([createdAt], where: sql`status IN ('queued', 'running')`, name: "Generation_live")
   @@index([sourceAssetId, action], unique: true, where: sql`action IN ('fill', 'upscale') AND status IN ('queued', 'running', 'succeeded')`, name: "Generation_one_rendition")
   @@check(expression: sql`cost >= 0`, name: "Generation_cost_nonnegative")
-  @@check(expression: sql`(action IN ('fill', 'upscale')) = (messageId IS NULL)`, name: "Generation_message_matches_action")
+  @@check(expression: sql`(action IN ('fill', 'upscale')) = ("messageId" IS NULL)`, name: "Generation_message_matches_action")
   @@check(expression: sql`prompt IS NULL OR char_length(prompt) BETWEEN 1 AND 4000`, name: "Generation_prompt_length")
   @@check(expression: sql`direction IS NULL OR direction ~ '^[a-z]+(-[a-z]+)*-v[0-9]+$'`, name: "Generation_direction_key")
   @@check(expression: sql`direction IS NULL OR prompt IS NOT NULL`, name: "Generation_direction_needs_prompt")
   @@check(expression: sql`(status = 'failed') = (error IS NOT NULL)`, name: "Generation_error_iff_failed")
   @@check(expression: sql`error IS NULL OR char_length(error) <= 300`, name: "Generation_error_length")
-  @@check(expression: sql`(status IN ('succeeded', 'failed')) = (finishedAt IS NOT NULL)`, name: "Generation_finished_iff_done")
-  @@check(expression: sql`status <> 'queued' OR startedAt IS NULL`, name: "Generation_queued_not_started")
+  @@check(expression: sql`(status IN ('succeeded', 'failed')) = ("finishedAt" IS NOT NULL)`, name: "Generation_finished_iff_done")
+  @@check(expression: sql`status <> 'queued' OR "startedAt" IS NULL`, name: "Generation_queued_not_started")
 }
 
 model UsageMonth {
