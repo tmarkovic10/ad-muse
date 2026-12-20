@@ -68,8 +68,8 @@ Zero generations. Sign in and sign up cost nothing in Cloudinary. Clerk's dev in
 ## Steps
 
 - [x] 1. Pin `@clerk/nextjs` to `7.15.3`. Move the Clerk keys from `.env.local` to `.env`, create `.env.example` with the names, add `!.env.example` to `.gitignore`. (check: `npm ls @clerk/nextjs`, `git check-ignore .env.example` prints nothing)
-- [ ] 2. `ClerkProvider` appearance variables from tokens in `app/layout.tsx`. (check: typecheck)
-- [ ] 3. `proxy.ts` with the allow list. (check: signed out, `curl -I` of `/` and `/chat/x` gives 307 to `/sign-in`, `/sign-in`, `/sign-up` and `/pricing` don't redirect)
+- [x] 2. `ClerkProvider` appearance variables from tokens in `app/layout.tsx`. (check: typecheck)
+- [x] 3. `proxy.ts` with the allow list. (check: signed out, `curl -I` of `/` and `/chat/x` gives 307 to `/sign-in`, `/sign-in`, `/sign-up` and `/pricing` don't redirect)
 - [ ] 4. `requireUserId()` reads `auth()` and redirects to sign in. Development sample mapping in `lib/data/studio.ts`. (check: typecheck, signed in the studio shows the sample chats, `/chat/other-users-chat` is not found)
 - [ ] 5. `app/(auth)/layout.tsx`, `components/auth/auth-card.tsx` and `components/auth/appearance.ts`. Move both pages into the group, add our heading, photo and quote card. Check the two photos at full size. (check: both pages at 1440 px against the designs)
 - [ ] 6. `TopNav` `account` slot and optional credits. `components/studio/account-menu.tsx` wraps `<UserButton />`. Put it at the bottom of `ChatSidebar` (in place of the barcode) and in the header. Update the design system page. Remove `sampleAvatar`. (check: open the menu, Manage account opens, Sign out lands on `/sign-in`)
