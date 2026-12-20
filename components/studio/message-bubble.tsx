@@ -19,7 +19,7 @@ export function MessageBubble({ role, text, time, children }: MessageBubbleProps
       <span
         className={cx(
           "grid size-8 place-items-center rounded-full md:size-10",
-          role === "user" ? "bg-mint" : "border border-line-soft bg-cream [&_svg]:h-4 [&_svg]:w-8",
+          role === "user" ? "bg-mint" : "border border-line-soft bg-cream [&_svg]:h-2.5 [&_svg]:w-5 md:[&_svg]:h-3 md:[&_svg]:w-6",
         )}
       >
         {role === "user" ? (
