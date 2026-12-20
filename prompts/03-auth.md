@@ -1,6 +1,6 @@
 # 03 · Sign in and sign up (Clerk)
 
-Status: approved
+Status: done
 
 **Request:** @prompt-assets/admuse-signin.png @prompt-assets/admuse-signup.png Add sign in and sign up with clerk using the clerk skills. Build both pages from the attached designs with clerk's own components, style with our tokens, with email and password, and continue with Google. Send sign out visitors to sign in on every page except pricing. Check the user again inside every server action and add an account menu at the bottom of the sidebar.
 
@@ -72,10 +72,10 @@ Zero generations. Sign in and sign up cost nothing in Cloudinary. Clerk's dev in
 - [x] 1. Pin `@clerk/nextjs` to `7.15.3`. Move the Clerk keys from `.env.local` to `.env`, create `.env.example` with the names, add `!.env.example` to `.gitignore`. (check: `npm ls @clerk/nextjs`, `git check-ignore .env.example` prints nothing)
 - [x] 2. `ClerkProvider` appearance variables from tokens in `app/layout.tsx`. (check: typecheck)
 - [x] 3. `proxy.ts` with the allow list. (check: signed out, `curl -I` of `/` and `/chat/x` gives 307 to `/sign-in`, `/sign-in`, `/sign-up` and `/pricing` don't redirect)
-- [ ] 4. (built; signed-in check pending) `requireUserId()` reads `auth()` and redirects to sign in. Development sample mapping in `lib/data/studio.ts`. (check: typecheck, signed in the studio shows the sample chats, `/chat/other-users-chat` is not found)
+- [x] 4. `requireUserId()` reads `auth()` and redirects to sign in. Development sample mapping in `lib/data/studio.ts`. (check: typecheck, signed in the studio shows the sample chats, `/chat/other-users-chat` is not found)
 - [x] 5. `app/(auth)/layout.tsx`, `components/auth/auth-card.tsx` and `components/auth/appearance.ts`. Move both pages into the group, add our heading, photo and quote card. Check the two photos at full size. (check: both pages at 1440 px against the designs)
-- [ ] 6. (built; signed-in check pending) `TopNav` `account` slot and optional credits. `components/studio/account-menu.tsx` wraps `<UserButton />`. Put it at the bottom of `ChatSidebar` (in place of the barcode) and in the header. Update the design system page. Remove `sampleAvatar`. (check: open the menu, Manage account opens, Sign out lands on `/sign-in`)
-- [ ] 7. Phones and compare pass at 390 px and 1440 px for sign in, sign up and the studio sidebar. Fix and repeat. (check: screenshots)
+- [x] 6. `TopNav` `account` slot and optional credits. `components/studio/account-menu.tsx` wraps `<UserButton />`. Put it at the bottom of `ChatSidebar` (in place of the barcode) and in the header. Update the design system page. Remove `sampleAvatar`. (check: open the menu, Manage account opens, Sign out lands on `/sign-in`)
+- [x] 7. Phones and compare pass at 390 px and 1440 px for sign in, sign up and the studio sidebar. Fix and repeat. (check: screenshots)
 - [x] 8. Lint, typecheck, build. (check: all pass)
 
 ## Files
@@ -111,4 +111,18 @@ Zero generations. Sign in and sign up cost nothing in Cloudinary. Clerk's dev in
 
 ## Result
 
+Shipped as planned: Clerk's `<SignIn />` and `<SignUp />` on pages built from the designs, the proxy gate with an allow list, the real `requireUserId()`, the account menu in the sidebar, drawer and header, and the development-only sample owner. The user ran the signed-in test (sign up, sample chats, account menu, Sign out, Google) and confirmed it.
+
+How it differed:
+- Sign in uses the unlabelled perfume photo, not the lily, which has no product in it.
+- Clerk's styles had to move into a CSS layer (`cssLayerName: "clerk"`), because unlayered they beat every Tailwind class on its elements.
+- Clerk's `cardBox` hides overflow and is 2 px narrower than its card, which cut the input borders, the "Last used" badge and the code boxes until it was set to `overflow-visible`. Our wrapper's own `overflow-hidden` (for the decorative ring) was moved onto the ring alone. The footer row needed `items-center`.
+- A proposed token, `--text-display-md` (4rem), keeps "Create your AdMuse account" on two lines.
+- Screenshots came from headless Chrome over the DevTools protocol, because neither the Playwright MCP nor the Chrome extension was connected. The signed-out server action test was not run (the dev server rejected the build's action id). The action calls the same `requireUserId()` the page test proved.
+- Kept as differences: two-step sign in, "Continue" on the main button, visible labels with no icons inside the inputs, Clerk's faint button gradient and the development footer.
+
+One prompt for one pass: "Add Clerk sign in and sign up from the attached designs with Clerk's own components styled by our tokens (put Clerk's CSS in a `clerk` layer and let its cardBox overflow), proxy gate on everything but /sign-in, /sign-up and /pricing, real requireUserId(), and Clerk's UserButton at the bottom of the sidebar and in the header."
+
 ## What we learned
+
+Authentication needs two gates with different jobs. The proxy is an optimistic redirect that gives a clean 307 before anything streams, and the check at the top of every page and action is what data access actually relies on. We proved this by opening the proxy and watching the page refuse on its own. Styling a third-party component is a cascade problem before it is a design problem: check which layer its CSS lands in, and which of its boxes clip, before adjusting any class.
