@@ -9,10 +9,12 @@ export type InputProps = ComponentProps<"input"> & {
   icon?: ReactNode;
   trailing?: ReactNode;
   error?: string;
+  /** "box" is the form field; "pill" is the 48px chat composer. */
+  shape?: "box" | "pill";
 };
 
 /** A text field with an optional leading icon, trailing slot and error message. */
-export function Input({ label, icon, trailing, error, id, className, disabled, ...props }: InputProps) {
+export function Input({ label, icon, trailing, error, shape = "box", id, className, disabled, ...props }: InputProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const errorId = `${inputId}-error`;
@@ -24,7 +26,8 @@ export function Input({ label, icon, trailing, error, id, className, disabled, .
       </label>
       <div
         className={cx(
-          "flex h-10 items-center gap-3 rounded-md border bg-cream px-4 text-ink transition [&_svg]:size-5 [&_svg]:shrink-0",
+          "flex items-center gap-3 border bg-cream text-ink transition [&_svg]:size-5 [&_svg]:shrink-0",
+          shape === "pill" ? "h-12 rounded-full pl-3 pr-2" : "h-10 rounded-md px-4",
           error
             ? "border-danger within-focused:ring-2 within-focused:ring-danger/30"
             : "border-line within-hovered:border-ink/50 within-focused:border-ink within-focused:ring-2 within-focused:ring-teal",

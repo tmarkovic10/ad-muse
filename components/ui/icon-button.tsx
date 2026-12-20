@@ -5,7 +5,8 @@ type IconButtonProps = Omit<ComponentProps<"button">, "children"> & {
   /** Read by screen readers, since the button has no visible text. */
   label: string;
   icon: ReactNode;
-  variant?: "outline" | "round";
+  /** outline: 44 × 40 box. round: 48px circle. plain: borderless 32px, for row menus. */
+  variant?: "outline" | "round" | "plain";
   /** For toggles like favorite. Leave undefined for plain buttons. */
   pressed?: boolean;
 };
@@ -27,8 +28,12 @@ export function IconButton({
       aria-pressed={pressed}
       className={cx(
         "inline-flex shrink-0 items-center justify-center border transition active:scale-[0.97] disabled:active:scale-100 [&_svg]:size-5",
-        variant === "outline" ? "h-10 w-11 rounded-md" : "size-12 rounded-full",
-        pressed ? "border-ink bg-ink text-cream [&_svg]:fill-current" : "border-line text-ink hovered:bg-mint",
+        { outline: "h-10 w-11 rounded-md", round: "size-12 rounded-full", plain: "size-8 rounded-md" }[variant],
+        pressed
+          ? "border-ink bg-ink text-cream [&_svg]:fill-current"
+          : variant === "plain"
+            ? "border-transparent text-ink hovered:bg-sand"
+            : "border-line text-ink hovered:bg-mint",
         focusRing,
         disabledLook,
         className,

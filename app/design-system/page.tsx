@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import {
   Box,
   Download,
+  Ellipsis,
   House,
   ImageIcon,
   LogOut,
   Mail,
   Pencil,
   Plus,
+  Send,
   SlidersHorizontal,
   Sparkles,
   Tag,
@@ -27,14 +29,16 @@ import { cx, focusRing } from "@/components/ui/cx";
 import { Glow } from "@/components/ui/glow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ImageTile } from "@/components/ui/image-tile";
+import { FileDrop } from "@/components/ui/file-drop";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { NavItem } from "@/components/ui/nav-item";
 import { Panel } from "@/components/ui/panel";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Pill } from "@/components/ui/pill";
 import { Swatch } from "@/components/ui/swatch";
 import { TopNav } from "@/components/ui/top-nav";
-import { FavoriteDemo } from "./demos";
+import { FavoriteDemo, SheetDemo } from "./demos";
 import { palette, placeholders, proposedColors } from "./placeholders";
 import { SpacingScale } from "./spacing-scale";
 import { TypeSpecimen } from "./type-specimen";
@@ -243,6 +247,8 @@ function StateRow({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
 const RADII = [
   { name: "sm · 6", className: "rounded-sm" },
   { name: "md · 10", className: "rounded-md" },
@@ -278,6 +284,9 @@ function States() {
           <StateCell label="pressed"><FavoriteDemo initial /></StateCell>
           <StateCell label="disabled"><IconButton label="Edit" icon={<Pencil {...icon} />} disabled /></StateCell>
           <StateCell label="round"><IconButton label="Upload" variant="round" icon={<Upload {...icon} />} /></StateCell>
+          <StateCell label="plain"><IconButton label="Chat options" variant="plain" icon={<Ellipsis {...icon} />} /></StateCell>
+          <StateCell label="plain hover"><IconButton label="Chat options" variant="plain" icon={<Ellipsis {...icon} />} data-hover /></StateCell>
+          <StateCell label="plain disabled"><IconButton label="Chat options" variant="plain" icon={<Ellipsis {...icon} />} disabled /></StateCell>
         </StateRow>
 
         <StateRow name="Chips">
@@ -296,6 +305,28 @@ function States() {
           <StateCell label="focus"><Input label="Email" placeholder="Email address" icon={<Mail {...icon} />} className="w-64" data-focus /></StateCell>
           <StateCell label="error"><Input label="Email" defaultValue="toni@" icon={<Mail {...icon} />} className="w-64" error="Enter a valid email address." /></StateCell>
           <StateCell label="disabled"><Input label="Email" placeholder="Email address" icon={<Mail {...icon} />} className="w-64" disabled /></StateCell>
+          <StateCell label="pill (composer)"><Input label="Describe your next edit" shape="pill" placeholder="Describe your next edit…" icon={<Plus {...icon} />} trailing={<IconButton label="Send" variant="plain" icon={<Send {...icon} />} />} className="w-80 max-w-full" /></StateCell>
+          <StateCell label="pill focus"><Input label="Describe your next edit" shape="pill" placeholder="Describe your next edit…" icon={<Plus {...icon} />} trailing={<IconButton label="Send" variant="plain" icon={<Send {...icon} />} />} className="w-80 max-w-full" data-focus /></StateCell>
+        </StateRow>
+
+        <StateRow name="Textarea">
+          <StateCell label="default"><Textarea label="Describe the ad" placeholder="Describe the ad you want…" limit={500} className="w-72 max-w-full" /></StateCell>
+          <StateCell label="focus"><Textarea label="Describe the ad" placeholder="Describe the ad you want…" limit={500} className="w-72 max-w-full" data-focus /></StateCell>
+          <StateCell label="over the limit"><Textarea label="Describe the ad" defaultValue={"Soft light. ".repeat(42)} limit={500} rows={3} className="w-72 max-w-full" /></StateCell>
+          <StateCell label="error"><Textarea label="Describe the ad" limit={500} className="w-72 max-w-full" error="Describe the ad you want." /></StateCell>
+          <StateCell label="disabled"><Textarea label="Describe the ad" placeholder="Describe the ad you want…" limit={500} className="w-72 max-w-full" disabled /></StateCell>
+        </StateRow>
+
+        <StateRow name="File drop">
+          <StateCell label="default (try a file)"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" /></StateCell>
+          <StateCell label="drag over"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" defaultDragOver /></StateCell>
+          <StateCell label="chosen"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" defaultPreview={{ url: placeholders.perfume, name: "perfume-bottle.jpg" }} /></StateCell>
+          <StateCell label="error"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" error="Add a product photo." /></StateCell>
+          <StateCell label="disabled"><FileDrop label="Product photo" accept={UPLOAD_TYPES} maxBytes={10 * 1024 * 1024} hint="JPG, PNG or WebP · up to 10 MB" className="w-80 max-w-full" disabled /></StateCell>
+        </StateRow>
+
+        <StateRow name="Sheet">
+          <StateCell label="closed, click to open"><SheetDemo /></StateCell>
         </StateRow>
 
         <StateRow name="Checkbox">
