@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "postinstall": "prisma skills sync || exit 0"
+    "postinstall": "prisma skills sync || exit 0",
+    "check:db": "tsx scripts/check-db.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",
