@@ -241,12 +241,12 @@ No generations, no Cloudinary calls. Database: one Prisma Postgres instance, a f
 - [x] 1. Install the pinned dependencies. (check: `npm ls @prisma/orm-postgres dotenv tsx` shows the exact versions and one copy of each)
 - [x] 2. `prisma.config.ts` in envelope form (keeps its `skills` block, adds `import "dotenv/config"`, `ormConfig({ contract: "./prisma/contract.prisma", db: { connection: process.env["DATABASE_URL"]! } })`), `prisma/contract.prisma` as above, then `npx prisma contract emit`. (check: emit prints no warnings, and `contract.json` and `contract.d.ts` exist)
 - [x] 3. `npx prisma migration plan --name init`, then read `migration show` and confirm every rule in data model §3 is in the SQL. (check: 25 CHECKs, both partial indexes with their `WHERE`, the composite foreign keys with `CASCADE` and `NO ACTION` as above)
-- [ ] 4. `npx prisma db migrate`. (check: `npx prisma migration status` is clean, and `npx prisma db verify` exits 0)
-- [ ] 5. `prisma/db.ts`: one `postgres({ contract, url })` client, kept on `globalThis` in development. Add `scripts/check-db.ts` and `npm run check:db`: inside a transaction it always rolls back, it inserts rows that break the rules and checks each is refused with the expected `sqlState`. (check: the script passes and leaves no rows)
-- [ ] 6. `lib/plans.ts` (Free and Pro numbers), `lib/data/images.ts`, and `lib/data/studio.ts` reading the database. Delete `lib/data/sample.ts`, whose content moves to the seed. (check: lint and typecheck)
-- [ ] 7. `prisma/seed.ts`. Find your Clerk user id with the Clerk MCP, then run `npx tsx prisma/seed.ts <id>`. (check: the seed prints 2 users, 6 chats, 8 messages, 8 assets (5 uploads, 3 results), 9 generations (3 succeeded, 2 running, 2 queued, 2 failed) and UsageMonth October = 6, December = 1)
+- [x] 4. `npx prisma db migrate`. (check: `npx prisma migration status` is clean, and `npx prisma db verify` exits 0)
+- [x] 5. `prisma/db.ts`: one `postgres({ contract, url })` client, kept on `globalThis` in development. Add `scripts/check-db.ts` and `npm run check:db`: inside a transaction it always rolls back, it inserts rows that break the rules and checks each is refused with the expected `sqlState`. (check: the script passes and leaves no rows)
+- [x] 6. `lib/plans.ts` (Free and Pro numbers), `lib/data/images.ts`, and `lib/data/studio.ts` reading the database. Delete `lib/data/sample.ts`, whose content moves to the seed. (check: lint and typecheck)
+- [x] 7. `prisma/seed.ts`. Find your Clerk user id with the Clerk MCP, then run `npx tsx prisma/seed.ts <id>`. (check: the seed prints 2 users, 6 chats, 8 messages, 8 assets (5 uploads, 3 results), 9 generations (3 succeeded, 2 running, 2 queued, 2 failed) and UsageMonth October = 6, December = 1)
 - [ ] 8. Run the app and compare the studio with today's at 1440 px and 390 px. (check: same chats, states and images. Thumbnails are product shots. The usage pill reads 9)
-- [ ] 9. Update `docs/data-model.md` (see Files), then lint, typecheck and build.
+- [x] 9. Update `docs/data-model.md` (see Files), then lint, typecheck and build.
 
 ## Files
 
@@ -280,8 +280,19 @@ No generations, no Cloudinary calls. Database: one Prisma Postgres instance, a f
 
 ## Result
 
-Filled at close-out.
+Built in steps 0 to 9 and committed per step. What differed from the plan:
+
+- **CHECKs quote camelCase columns** (`"parentId"`). `@@check` is raw SQL, and the first planned migration would have failed on `parentid`. It was caught by reading the SQL before applying.
+- **Both of your Clerk accounts were seeded** (Google `user_…Ht` and email `user_…rq`, your choice). The seed takes several ids. The Clerk MCP needed a new sign-in, so the ids came from Clerk's Backend API with the dev secret key, matched locally.
+- **Peers installed with the package:** `pg` 8.23.1, `@types/pg` 8.23.1 and `temporal-polyfill` 1.0.9, which `@prisma/orm-postgres` lists as required peers. `dotenv` is 17.4.2, the major the CLI uses.
+- **ESLint ignores** Prisma's generated files and the synced agent skill folders, which brought 40 lint errors that aren't our code.
+- **`user_other`'s chat has an upload** (a mug photo), so its sidebar row has a thumbnail.
+- **Step 8 (screenshots) wasn't done.** The Chrome extension wasn't connected, and the Clerk MCP that makes test sessions needed a new sign-in. The data functions were checked directly for each user instead (see Verification).
+
+Seeded: 3 users, 11 chats, 15 messages, 11 uploads, 6 results, 18 jobs (6 succeeded, 4 running, 4 queued, 4 failed). Each of your accounts has October used 6 and December used 1, equal to its ledger.
+
+One-pass prompt: "Build docs/data-model.md as one Prisma 8 init migration, without the plan 19 Workspace, with Prisma text enums, quoting camelCase columns in @@check and writing onDelete on every relation. Seed the sample chats for my Clerk ids from public/samples, read lib/data from Postgres by userId, and add check:db."
 
 ## What we learned
 
-Filled at close-out.
+Composite foreign keys such as `(chatId, userId) → Chat(id, userId)` let the database, not the code, refuse a row that mixes users or chats. `check:db` proves each rule by trying to break it inside a transaction that always rolls back. Read the planned SQL before applying it: a raw SQL fragment in the contract is never parsed, so only the SQL shows a mistake like an unquoted camelCase column.
