@@ -34,7 +34,7 @@ export function DrawerSkeleton() {
 /** Stands in for a chat: the conversation and the preview. */
 export function ChatSkeleton() {
   return (
-    <div role="status" aria-label="Loading chat" className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div role="status" aria-label="Loading chat" className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <StudioPanel className="lg:h-full">
         <div className="h-8 w-56 animate-pulse rounded-full bg-sand" />
         <div className="flex flex-1 flex-col gap-5 py-5">

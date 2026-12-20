@@ -63,7 +63,7 @@ export function StudioChat({ chat, action, onSelectAsset }: StudioChatProps) {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <StudioPanel aria-label={chat.title} className="lg:h-full">
         <div className="flex items-center justify-between gap-3">
           <Pill variant="credits">AI product ad generator</Pill>

@@ -1,0 +1,14 @@
+import { notFound } from "next/navigation";
+import { StudioChat } from "@/components/studio/studio-chat";
+import { requireUserId } from "@/lib/auth";
+import { getChat } from "@/lib/data/studio";
+import { sendPrompt } from "../../actions";
+
+/** "/chat/[chatId]": one chat. Not yours and not found are the same 404. */
+export default async function ChatPage({ params }: PageProps<"/chat/[chatId]">) {
+  const userId = await requireUserId();
+  const { chatId } = await params;
+  const chat = await getChat(userId, chatId);
+  if (!chat) notFound();
+  return <StudioChat key={chat.id} chat={chat} action={sendPrompt} />;
+}

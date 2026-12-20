@@ -26,7 +26,7 @@ export function NewAdForm({ action }: { action: PromptAction }) {
   const error = state.status === "error" ? state.message : undefined;
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <StudioPanel aria-label="New ad" className="lg:h-full">
         <form action={formAction} className="flex min-h-0 flex-1 flex-col gap-6 lg:overflow-y-auto">
           <Pill variant="credits" className="self-start">AI product ad generator</Pill>

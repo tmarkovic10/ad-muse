@@ -6,7 +6,7 @@ const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}?auto=f
 export const placeholders = {
   heroPortrait: unsplash("1637851496670-2bdc6c548d27"),
   avatar: unsplash("1494790108377-be9c29b29330"),
-  perfume: unsplash("1458538977777-0549b2370168"),
+  perfume: unsplash("1622618991746-fe6004db3a47"), // was 1458538977777, whose label showed a real brand
   lily: unsplash("1674784708699-c535c03034ca"),
   silk: unsplash("1619043518800-7f14be467dca"),
 };

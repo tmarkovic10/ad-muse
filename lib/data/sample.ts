@@ -31,7 +31,7 @@ function assistant(id: string, text: string, createdAt: string, generation: Gene
 }
 
 const perfumeAds = [
-  ad("asset_perfume_1", photoIds.perfumePink, "Pink perfume bottle in soft light"),
+  ad("asset_perfume_1", photoIds.perfumeGold, "Glass perfume bottle in warm sunlight"),
   ad("asset_perfume_2", photoIds.perfumeAmber, "Amber perfume bottle on cream silk"),
   ad("asset_perfume_3", photoIds.lily, "White lily on a soft green background"),
 ];
@@ -46,7 +46,7 @@ export const sampleChats: SampleChat[] = [
     id: "perfume-campaign",
     ownerId: SAMPLE_USER_ID,
     title: "Perfume Campaign",
-    product: product("asset_perfume_src", photoIds.perfumePink, "Perfume bottle"),
+    product: product("asset_perfume_src", photoIds.perfumeGold, "Perfume bottle"),
     selectedAssetId: perfumeAds[0].id,
     messages: [
       user("msg_p1", "Create a luxury perfume campaign for our new fragrance.", "2026-12-20T10:24:00Z"),

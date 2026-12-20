@@ -1,0 +1,71 @@
+import { Suspense, cache } from "react";
+import { Box, Tag } from "lucide-react";
+import { TopNav } from "@/components/ui/top-nav";
+import { ChatSidebar } from "@/components/studio/chat-sidebar";
+import { ChatsDrawer } from "@/components/studio/chats-drawer";
+import { DrawerSkeleton, HeaderSkeleton, SidebarSkeleton } from "@/components/studio/skeletons";
+import { StudioShell } from "@/components/studio/studio-shell";
+import { requireUserId } from "@/lib/auth";
+import { sampleAvatar } from "@/lib/data/sample-photos";
+import { getUsage, listChats } from "@/lib/data/studio";
+
+// The layout itself stays synchronous so the frame renders at once. Each part that
+// reads user data starts with requireUserId() and streams in behind its own Suspense.
+
+/** One chat list per request, shared by the sidebar and the phone drawer. */
+const loadChats = cache(async () => {
+  const userId = await requireUserId();
+  const chats = await listChats(userId);
+  return { chats, now: new Date() };
+});
+
+const icon = { "aria-hidden": true, strokeWidth: 1.75 } as const;
+
+async function Header() {
+  const userId = await requireUserId();
+  const usage = await getUsage(userId);
+  return (
+    <TopNav
+      credits={Math.max(usage.limit - usage.used, 0)}
+      avatarSrc={sampleAvatar}
+      links={[
+        { href: "/", label: "Studio", icon: <Box {...icon} />, active: true },
+        { href: "/pricing", label: "Pricing", icon: <Tag {...icon} /> },
+      ]}
+    />
+  );
+}
+
+async function Sidebar() {
+  const { chats, now } = await loadChats();
+  return <ChatSidebar chats={chats} now={now} />;
+}
+
+async function Drawer() {
+  const { chats, now } = await loadChats();
+  return <ChatsDrawer chats={chats} now={now} />;
+}
+
+export default function StudioLayout({ children }: LayoutProps<"/">) {
+  return (
+    <StudioShell
+      header={
+        <Suspense fallback={<HeaderSkeleton />}>
+          <Header />
+        </Suspense>
+      }
+      sidebar={
+        <Suspense fallback={<SidebarSkeleton />}>
+          <Sidebar />
+        </Suspense>
+      }
+      mobileNav={
+        <Suspense fallback={<DrawerSkeleton />}>
+          <Drawer />
+        </Suspense>
+      }
+    >
+      {children}
+    </StudioShell>
+  );
+}

@@ -19,14 +19,15 @@ type ComposerProps = {
   ref?: Ref<ComposerHandle>;
 };
 
-const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4.5" } as const;
+const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4" } as const;
 
 /** The prompt box under a chat and its action pills. */
 export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: ComposerProps) {
   const [state, formAction, pending] = useActionState(action, initialPromptState);
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }), []);
-  const error = state.status === "error" ? state.message : undefined;
+  const promptError = state.status === "error" && state.field === "prompt" ? state.message : undefined;
+  const formError = state.status === "error" && state.field !== "prompt" ? state.message : undefined;
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
@@ -38,7 +39,7 @@ export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: 
         placeholder={mode === "edit" ? "Describe your edit…" : "Describe your next edit…"}
         autoComplete="off"
         shape="pill"
-        error={error}
+        error={promptError}
         icon={<IconButton label="Add a photo (coming soon)" variant="plain" icon={<Plus strokeWidth={1.75} />} disabled />}
         trailing={
           <IconButton
@@ -52,12 +53,18 @@ export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: 
           />
         }
       />
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 md:flex-wrap md:gap-3">
-        <Button type="submit" name="mode" value="generate" variant="action" icon={<Sparkles {...icon} />} loading={pending}>
+      {formError ? (
+        <p role="alert" className="-mt-1 px-5 text-xs text-danger">
+          {formError}
+        </p>
+      ) : null}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 md:flex-wrap">
+        <Button type="submit" name="mode" value="generate" variant="action" size="sm" icon={<Sparkles {...icon} />} loading={pending}>
           Generate
         </Button>
         <Button
           variant={mode === "edit" ? "ghost" : "secondary"}
+          size="sm"
           aria-pressed={mode === "edit"}
           icon={<Pencil {...icon} />}
           onClick={() => {
@@ -67,10 +74,10 @@ export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: 
         >
           Edit
         </Button>
-        <Button variant="secondary" icon={<Crop {...icon} />} onClick={onResize}>
+        <Button variant="secondary" size="sm" icon={<Crop {...icon} />} onClick={onResize}>
           Resize
         </Button>
-        <Link href="/" className={buttonClasses({ variant: "secondary" })}>
+        <Link href="/" className={buttonClasses({ variant: "secondary", size: "sm" })}>
           <Plus {...icon} />
           New chat
         </Link>

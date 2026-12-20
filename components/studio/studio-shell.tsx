@@ -19,7 +19,7 @@ export function StudioShell({ header, sidebar, mobileNav, children }: StudioShel
     <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-4 p-4 md:p-6 lg:h-dvh lg:max-h-dvh">
       {header}
       {mobileNav}
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,310px)_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,332px)_minmax(0,1fr)]">
         <StudioPanel aria-label="Recent chats" className="hidden lg:block">
           {sidebar}
         </StudioPanel>

@@ -75,14 +75,14 @@ export function PreviewPanel({
 
   return (
     <StudioPanel aria-label="Preview" className={cx("lg:h-full", className)}>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:overflow-y-auto">
-        <div className="flex gap-3">
-          <div className="min-w-0 flex-1">{stage}</div>
-          <Barcode orientation="vertical" className="hidden w-4 shrink-0 xl:flex" />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:-mr-3 lg:overflow-y-auto lg:pr-3">
+        <div className="relative xl:pr-5">
+          {stage}
+          <Barcode orientation="vertical" className="absolute right-0 top-6 hidden xl:flex xl:h-48 xl:w-3" />
         </div>
 
         {generation && generation.status !== "failed" ? (
-          <ul aria-label="Variations" className="grid grid-cols-3 gap-3 pr-0 xl:pr-7">
+          <ul aria-label="Variations" className="grid grid-cols-3 gap-3 xl:pr-5">
             {Array.from({ length: done ? generation.assets.length : generation.variations }, (_, i) => {
               const asset = done ? generation.assets[i] : undefined;
               return (
@@ -116,9 +116,8 @@ export function PreviewPanel({
             </p>
           </div>
         ) : null}
-      </div>
 
-      <div className="mt-4 flex flex-wrap gap-2 md:gap-3">
+        <div className="flex flex-wrap gap-2">
         <Button variant="secondary" icon={<Pencil {...icon} />} disabled={!ready} onClick={onEdit}>
           Edit
         </Button>
@@ -148,6 +147,7 @@ export function PreviewPanel({
             Download
           </Button>
         )}
+        </div>
       </div>
     </StudioPanel>
   );

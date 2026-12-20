@@ -12,7 +12,7 @@ export const adPhoto = (id: string) => unsplash(id, 1200, 1500);
 export const productPhoto = (id: string) => unsplash(id, 800, 800);
 
 export const photoIds = {
-  perfumePink: "1458538977777-0549b2370168", // PLACEHOLDER
+  perfumeGold: "1622618991746-fe6004db3a47", // PLACEHOLDER (replaced a bottle whose label showed a real brand)
   perfumeAmber: "1588405748880-12d1d2a59f75", // PLACEHOLDER
   lily: "1674784708699-c535c03034ca", // PLACEHOLDER
   sneakers: "1560769629-975ec94e6a86", // PLACEHOLDER
