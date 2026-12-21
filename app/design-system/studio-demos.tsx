@@ -7,9 +7,11 @@ import { ChatSidebar } from "@/components/studio/chat-sidebar";
 import { ExtendForm } from "@/components/studio/extend-form";
 import { HeadlineForm } from "@/components/studio/headline-form";
 import { MessageBubble } from "@/components/studio/message-bubble";
+import { UsageNotice } from "@/components/studio/usage-notice";
 import { VariationGrid } from "@/components/studio/variation-grid";
 import { VersionRow } from "@/components/studio/version-row";
 import type { Asset } from "@/lib/data/types";
+import { PLANS } from "@/lib/plans";
 import { placeholders } from "./placeholders";
 
 const perfume: Asset = {
@@ -166,6 +168,20 @@ export function StudioDemos() {
         <div className="h-64 w-80 max-w-full">
           <ChatSidebar chats={[]} now={now} team />
         </div>
+        <div className="h-64 w-80 max-w-full">
+          <ChatSidebar chats={[]} hidden={3} now={now} />
+        </div>
+      </Row>
+
+      <Row name="Out of generations">
+        {(["free", "pro", "team", "unpaid"] as const).map((plan) => {
+          const { generations: limit, variations } = PLANS[plan];
+          return (
+            <div key={plan} className="w-80 max-w-full">
+              <UsageNotice usage={{ plan, used: limit, limit, left: 0, maxVariations: variations }} cost={2} />
+            </div>
+          );
+        })}
       </Row>
     </Panel>
   );

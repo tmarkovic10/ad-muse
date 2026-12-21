@@ -38,7 +38,7 @@ export function VariationGrid({ generation, selectedAssetId, onSelect, retry, cl
               className="aspect-square w-full"
               sizes="(min-width: 1024px) 160px, 30vw"
             />
-            {status === "failed" && retry ? <RetryButton key={id} adId={id} number={index + 1} action={retry} /> : null}
+            {status === "failed" && retry ? <RetryButton key={id} adId={id} number={index + 1} action={retry} narrow={ads.length > 3} /> : null}
           </li>
         ))}
       </ul>
@@ -51,7 +51,8 @@ export function VariationGrid({ generation, selectedAssetId, onSelect, retry, cl
   );
 }
 
-function RetryButton({ adId, number, action }: { adId: string; number: number; action: PromptAction }) {
+/** narrow fits it under one of four tiles. */
+function RetryButton({ adId, number, action, narrow }: { adId: string; number: number; action: PromptAction; narrow: boolean }) {
   const [state, formAction, pending] = useActionState(action, initialPromptState);
   return (
     <form action={formAction} className="flex flex-col gap-1">
@@ -63,7 +64,7 @@ function RetryButton({ adId, number, action }: { adId: string; number: number; a
         loading={pending}
         aria-label={`Retry ad ${number}`}
         icon={<RotateCcw aria-hidden strokeWidth={1.75} className="size-4" />}
-        className="self-start max-md:w-full max-md:px-0"
+        className={cx("self-start max-md:w-full max-md:px-0", narrow && "md:w-full md:px-0")}
       >
         Retry
       </Button>

@@ -50,7 +50,8 @@ export function TopNav({ links, plan, left, account, className }: TopNavProps) {
       <div className="flex items-center gap-2 lg:gap-4">
         <div className={cx("flex", !signedIn && "lg:flex-1")}>
           <Link href="/" className={cx("rounded-sm", focusRing)}>
-            <Logo className="[&_svg]:h-6 [&_svg]:w-12 lg:[&_svg]:h-8 lg:[&_svg]:w-16" />
+            {/* Signed in, a phone has no room for the name beside the plan and what is left. */}
+            <Logo className={cx("[&_svg]:h-6 [&_svg]:w-12 lg:[&_svg]:h-8 lg:[&_svg]:w-16", signedIn && "max-sm:[&>span]:sr-only")} />
           </Link>
         </div>
 
@@ -64,9 +65,9 @@ export function TopNav({ links, plan, left, account, className }: TopNavProps) {
           <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-6">
             {plan || left !== undefined ? (
               <div className="flex items-center gap-1.5 lg:gap-2">
-                {plan ? <Pill variant={PLANS[plan].price > 0 ? "pro" : "free"}>{PLANS[plan].name}</Pill> : null}
+                {plan ? <Pill variant={PLANS[plan].price > 0 ? "pro" : "free"} className="max-lg:px-2.5">{PLANS[plan].name}</Pill> : null}
                 {left !== undefined ? (
-                  <Pill variant="credits">
+                  <Pill variant="credits" className="max-lg:px-2.5">
                     {left}
                     <span className="max-xl:sr-only">generations left</span>
                   </Pill>

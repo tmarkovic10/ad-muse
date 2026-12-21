@@ -1,6 +1,6 @@
 # 11 · Real billing with Clerk
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -140,16 +140,16 @@ Tests: the add-on's 50 Image Generation credits for this month are all used (rea
 
 ## Steps
 
-- [ ] 1. Turn on billing in Clerk's development instance for people and teams, with plans `pro` ($19, user) and `team` ($49, org) and the features `four_variations` and `full_history`. (check: read the settings back, and Clerk's test gateway is active)
-- [ ] 2. `lib/plans.ts`, `planOf()`, `Member`, and both functions in `lib/auth.ts`. (check: typecheck)
-- [ ] 3. Charge everyone, refund from the job's row alone, and correct the personal counter from 0 to 11 in one checked transaction. (check: `npm run check:jobs -- credits`, and a query showing every counter equals its jobs)
-- [ ] 4. 2 to 4 variations: prompts, action, both forms. (check: `npm run check:jobs -- ads`)
-- [ ] 5. 30 day history: sidebar, chat notice, refused writes. (check: `npm run check:jobs -- credits`)
-- [ ] 6. `lib/billing.ts` and `npm run check:billing`. (check: it passes, and fails when a price is changed for a moment)
-- [ ] 7. Pricing buttons for every row of the table, and the new card copy. (check: each state in the browser)
-- [ ] 8. Header, notices and messages in the studio, with their states on `/design-system`. (check: screenshots at 1440 and 390 px)
-- [ ] 9. Buy both plans with the test card, run the real failure and the one Background, then delete the test users and team. (check: Verification below)
-- [ ] 10. Update `docs/data-model.md`, close out, and propose the `AGENTS.md` lines. (check: the user approves them)
+- [x] 1. Turn on billing in Clerk's development instance for people and teams, with plans `pro` ($19, user) and `team` ($49, org) and the features `four_variations` and `full_history`. (check: read the settings back, and Clerk's test gateway is active)
+- [x] 2. `lib/plans.ts`, `planOf()`, `Member`, and both functions in `lib/auth.ts`. (check: typecheck)
+- [x] 3. Charge everyone, refund from the job's row alone, and correct the personal counter from 0 to 11 in one checked transaction. (check: `npm run check:jobs -- credits`, and a query showing every counter equals its jobs)
+- [x] 4. 2 to 4 variations: prompts, action, both forms. (check: `npm run check:jobs -- ads`)
+- [x] 5. 30 day history: sidebar, chat notice, refused writes. (check: `npm run check:jobs -- credits`)
+- [x] 6. `lib/billing.ts` and `npm run check:billing`. (check: it passes, and fails when a price is changed for a moment)
+- [x] 7. Pricing buttons for every row of the table, and the new card copy. (check: each state in the browser)
+- [x] 8. Header, notices and messages in the studio, with their states on `/design-system`. (check: screenshots at 1440 and 390 px)
+- [x] 9. Buy both plans with the test card, run the real failure and the one Background, then delete the test users and team. (check: Verification below)
+- [x] 10. Update `docs/data-model.md`, close out, and propose the `AGENTS.md` lines. (check: the user approves them)
 
 ## Files
 
@@ -205,8 +205,28 @@ Tests: the add-on's 50 Image Generation credits for this month are all used (rea
 
 ## Result
 
-Filled at close-out.
+A person buys Pro and a team admin buys Team in Clerk's checkout, from `/pricing`. The open workspace's plan sets the limit and features on every request, and every paid action on every plan is charged once and refunded once.
+
+- **Limits:** `npm run check:jobs -- credits` passes on Free, Pro, Team and an unpaid team, and so do the other parts, `check:db`, `check:uploads`, `check:provider`, `check:formats` and `check:billing`.
+- **Buying,** with test cards and throwaway users: Pro and 200 showed 3.6 s after paying, with no reload. A declined card changed nothing. A teammate saw Team and 600 about 5 s after the admin paid. A team whose plan had ended could buy Team again.
+- **An unpaid team** could invite someone and couldn't generate, also for a member with their own Pro.
+- **A plan that ends while the page is open:** the page still showed Team and 600, and the server refused the prompt.
+- **A real failure:** a double-clicked prompt for 4 took 4 (196 left), Cloudinary refused it because the add-on is used up, and all 4 came back (200).
+- **A real success:** a double-clicked Background took 1.
+- **Old usage:** the personal account's December counter went from 0 to 11. Every counter then equalled its jobs.
+- **Spent:** 1 Background, about 0.23 transformation credits. No Image Generation credits and no real money.
+
+What differed from the plan:
+
+- **`clerkClient()` can't be used in a cached function,** because it reads the request. `lib/billing.ts` makes its own client. Until that was fixed, checkout closed itself, as designed.
+- **The phone header had no room for the plan,** so signed-in phones show the logo mark without the name.
+- **The history check first gave a different answer for another user's ad** than for an unknown one. `check:jobs` caught it.
+- **`lib/data/history.ts` and `lib/limit-text.ts`** were added, so the history rule and the limit messages each live once.
+
+Not tested: a failed renewal, cancelling from Clerk's own window, and how the two new compositions look.
+
+One-pass prompt: "Connect Clerk Billing. Read the plan with `has()` scoped as `org:team` or `user:pro` in `requireWorkspace()`, give an unpaid team a limit of 0, charge every plan with the existing conditional UPDATE, refund from the job's row alone, and sell through `CheckoutButton` only while Clerk's price matches `lib/plans.ts`."
 
 ## What we learned
 
-Filled at close-out.
+What a page shows is only a hint, because a plan can end while the page is open. The refusal has to come from the server, in the same step that spends. And a refund must depend only on what was charged, never on the plan someone has now.

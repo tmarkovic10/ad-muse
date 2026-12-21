@@ -18,7 +18,7 @@ organization id (`org_…`) for a team. It alone decides who may see a row, and 
 | Who the user is (email, name, avatar) | **Clerk** | We keep only the Clerk id, for foreign keys. |
 | Teams, members, invitations | **Clerk** Organizations | We keep only the organization id, as `workspaceId`. No table: it would hold nothing but that id. |
 | Who sent a prompt (name or email) | **Clerk** | Read each time a team chat opens, from `Message.userId`. Never stored. |
-| Their plan (Free, Pro, Team) | **Clerk Billing** | Never copied. Team is paid for by the organization, Pro by the person. Until billing, `lib/entitlements.ts` reads every team as Team and every personal account as Free (plan 10). Then it turns `has()` into numbers each time: the plan picks `lib/plans.ts`'s limits, Pro features come from `has({ feature })` (plan 12). `npm run check:billing` keeps Clerk and `lib/plans.ts` in step. |
+| Their plan (Free, Pro, Team) | **Clerk Billing** | Never copied. Team is paid for by the organization, Pro by the person. `planOf()` in `lib/entitlements.ts` asks Clerk's `has()` for the open workspace on every request, always as `org:team` or `user:pro`, and `lib/plans.ts` turns the plan into limits and features (plan 11). A team without a subscription is `unpaid`, with a limit of 0. `npm run check:billing` keeps Clerk and `lib/plans.ts` in step. |
 | Chats | Postgres `Chat` | Title, workspace, author, selected image. |
 | What the user asked | Postgres `Message` | One row per prompt or paid pill. |
 | Images | Pixels in **Cloudinary**, one row each in `Asset` | Ids and sizes, never URLs. |
@@ -217,7 +217,7 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 | `action` | enum `GenerationAction`: `generate`, `edit`, `background`, `remove`, `fill`, `upscale` | |
 | `sourceAssetId` | → Asset (same chat) | The image it works from. Always required. |
 | `status` | enum `GenerationStatus`: `queued`, `running`, `succeeded`, `failed` | Forward only, by compare-and-set (invariant 4). |
-| `cost` | int | CHECK `cost >= 0`. What was charged, so a refund returns exactly that. Teams are charged from plan 10 on (December 2026, corrected once). For personal accounts it is recorded but not charged until billing, so their audit must start from the first month that charges. |
+| `cost` | int | CHECK `cost >= 0`. What was charged, so a refund returns exactly that. Teams are charged from plan 10 on and personal accounts from plan 11 on. December 2026 was corrected once for each, so every month can be audited. |
 | `usageMonth` | date | The month the charge went to. A refund goes back to this month. |
 | `idempotencyKey` | text | `<message key>:<n>` for message jobs; `<failed job id>:retry` for a retry, so a failed job has at most one (plan 06); `<asset id>:fill` for a 16:9 fill, made by the server, and `<failed id>:retry` after a failure, so a retry can find an image the failed one left (plan 09). `UNIQUE (workspaceId, idempotencyKey)`. |
 | `providerTaskId` | text, unique, nullable | Cloudinary's async task id. |
@@ -243,7 +243,7 @@ A succeeded job always has its result Asset. Both are written in the same transa
 | `used` | int | CHECK `used >= 0`. |
 
 - **The limit isn't stored.** Each charge passes the limit from `lib/entitlements.ts`, so Clerk stays the only place plans live. An upgrade counts on the next click. A downgrade with `used` above the new limit only blocks further charges.
-- **The charge (plan 10, teams only until billing)** is `charge()` in `lib/data/usage.ts`: one conditional UPDATE through `db.raw.sql`. Generate and Edit charge right after their Message (whose key stops a repeat first) and before the jobs; Retry and the 16:9 fill charge after their Generation insert (so a unique violation, `sqlState` 23505, rolls the charge back). `npm run check:jobs -- teams` proves the edge, repeats, five-at-once races and refunds.
+- **The charge (plans 10 and 11, on every plan)** is `charge()` in `lib/data/usage.ts`: one conditional UPDATE through `db.raw.sql`. Generate and Edit charge right after their Message (whose key stops a repeat first) and before the jobs; Retry and the 16:9 fill charge after their Generation insert (so a unique violation, `sqlState` 23505, rolls the charge back). The refund reads only the job's row, never the plan open now. `npm run check:jobs -- credits` proves the edge, repeats, five-at-once races and refunds on Free, Pro, Team and an unpaid team.
 - **Invariant checked by `npm run audit:credits`:** for every row, `used = SUM(cost)` over that workspace's Generations with this `usageMonth` and `status <> 'failed'`.
 
 ## 4 · How the rules hold: the main flows
@@ -288,11 +288,11 @@ complete it. No image, or never started: fail it. Until the sweeper exists, this
 
 **Fail and refund:** `[tx]` `updateMany` (queued or running) → failed with `error` and `finishedAt`. If it changed 1 row, `UPDATE UsageMonth SET used = used - cost WHERE workspaceId = $workspace AND month = usageMonth`, in the same transaction. A job that fails after midnight refunds the month it was charged.
 
-**16:9 fill or HD upscale:** `[tx]` create a Generation (`messageId` null, key `<asset id>:fill`) and charge 1 once billing exists. A unique violation (23505) on the key or the partial unique index means one already exists: start nothing and charge nothing. The poll is `GET /api/fills/[jobId]`. The result becomes a child Asset of the ad. It is never the selected image, and it can't be edited, extended or given a headline (`findAd()`, plan 09). Its status shows in the preview, not as a chat line.
+**16:9 fill or HD upscale:** `[tx]` create a Generation (`messageId` null, key `<asset id>:fill`) and charge 1. A unique violation (23505) on the key or the partial unique index means one already exists: start nothing and charge nothing. The poll is `GET /api/fills/[jobId]`. The result becomes a child Asset of the ad. It is never the selected image, and it can't be edited, extended or given a headline (`findAd()`, plan 09). Its status shows in the preview, not as a chat line.
 
 **Free actions:** a headline is `UPDATE Asset SET headline … WHERE id AND workspaceId AND kind = 'result'`. Selecting an ad is `UPDATE Chat SET selectedAssetId …`, and the composite foreign key refuses an image from another chat. Crops and downloads are signed URLs. None of these touch credits.
 
-**Reads:** sidebar `Chat WHERE workspaceId ORDER BY updatedAt DESC`; a chat by `id AND workspaceId` (otherwise not found, also when it belongs to a team you're in but don't have open); usage from this month's UsageMonth row (0 if missing); the poll reads `Generation WHERE messageId AND workspaceId`. Free lists and opens chats active in the last `FREE_HISTORY_DAYS` (30); `full_history` lifts the filter (plan 12). An older chat shows a notice, not a 404; nothing is deleted for Free users.
+**Reads:** sidebar `Chat WHERE workspaceId ORDER BY updatedAt DESC`; a chat by `id AND workspaceId` (otherwise not found, also when it belongs to a team you're in but don't have open); usage from this month's UsageMonth row (0 if missing); the poll reads `Generation WHERE messageId AND workspaceId`. Free and unpaid teams list and open chats active in the last `FREE_HISTORY_DAYS` (30); `full_history` lifts the filter (plan 11). An older chat shows a notice, not a 404, and every write to it is refused (`chatIsOpen()`). Nothing is deleted.
 
 ## 5 · Versions
 
@@ -355,5 +355,5 @@ cascading delete removes everything. Assets are never deleted one by one.
 ## 8 · Open questions
 
 - **Orphaned uploads:** a photo uploaded but never sent has no Asset row. The path is decided and built (plan 05): `users/<userId>/uploads/<uploadId>` (or `teams/<orgId>/…`), private. Still open: the sweeper deletes ones older than 24 h that have no row.
-- **Teams, what's left (teams, plan 08):** who pays for a team (one person can create many, each with its own free month), and what cleans up a deleted team's chats and images. Team deletion stays off in Clerk until then.
+- **Teams, what's left (teams, plan 08):** what cleans up a deleted team's chats and images. Team deletion stays off in Clerk until then.
 - **Webhook endpoint:** `proxy.ts` must allow it without a session, it must be verified by signature, and local testing needs Clerk CLI forwarding. It's the one route handler that can't start with `requireWorkspace()`, so `check:auth` needs an explicit, documented exception.

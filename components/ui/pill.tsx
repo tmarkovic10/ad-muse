@@ -32,7 +32,7 @@ export function Pill({ variant, children, className }: PillProps) {
   return (
     <span
       className={cx(
-        "inline-flex h-8 items-center gap-2 rounded-full font-mono uppercase tracking-label text-ink",
+        "inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full font-mono uppercase tracking-label text-ink",
         small ? "px-3 text-xs" : "px-4 text-sm",
         variants[variant],
         className,

@@ -1,7 +1,7 @@
 // Which Clerk plan an Upgrade button may sell (prompts/11-billing.md). Clerk takes the payment and
 // owns the subscription. This only finds the plan's id, and only while Clerk's price is the page's price.
 
-import { clerkClient } from "@clerk/nextjs/server";
+import { createClerkClient } from "@clerk/nextjs/server";
 import { cacheLife } from "next/cache";
 import { z } from "zod";
 import { PLANS } from "@/lib/plans";
@@ -20,7 +20,7 @@ const ClerkPlan = z.object({
 export type PaidPlan = "pro" | "team";
 
 /** Clerk's plans, as they are now. The check script reads them too. */
-export async function readClerkPlans(client: Awaited<ReturnType<typeof clerkClient>>) {
+export async function readClerkPlans(client: Pick<ReturnType<typeof createClerkClient>, "billing">) {
   const lists = await withTimeout(
     Promise.all([
       client.billing.getPlanList({ payerType: "user", limit: 100 }),
@@ -45,7 +45,8 @@ export function priceProblem(plan: PaidPlan, clerk: z.infer<typeof ClerkPlan> | 
 async function cachedPlans() {
   "use cache";
   cacheLife("hours");
-  return readClerkPlans(await clerkClient());
+  // Not clerkClient(), which reads the request, and a cached function can't.
+  return readClerkPlans(createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY }));
 }
 
 /** The id Clerk's checkout needs, or null when it can't be sold right now. */
