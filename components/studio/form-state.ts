@@ -14,6 +14,12 @@ export type SignedUpload = { uploadId: string; url: string; fields: Record<strin
 
 export type CreateUploadAction = () => Promise<SignedUpload>;
 
+/** What Send does: new ads from the product photo, or a new version of the selected ad. */
+export type PromptMode = "generate" | "edit" | "background" | "remove";
+
+/** Saves which ad the chat shows. */
+export type SelectAction = (chatId: string, assetId: string) => Promise<void>;
+
 export const initialPromptState: PromptFormState = { status: "idle" };
 
 export const PROMPT_LIMIT = 500;

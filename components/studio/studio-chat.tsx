@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import type { Chat, Generation } from "@/lib/data/types";
 import { ImageTile } from "@/components/ui/image-tile";
 import { Pill } from "@/components/ui/pill";
 import { Composer, type ComposerHandle } from "./composer";
 import { formatClock } from "./format";
-import type { AspectRatio, PromptAction } from "./form-state";
+import type { AspectRatio, PromptAction, PromptMode, SelectAction } from "./form-state";
 import { MessageBubble } from "./message-bubble";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
@@ -18,8 +18,8 @@ type StudioChatProps = {
   action: PromptAction;
   /** Makes one failed ad again. */
   retry: PromptAction;
-  /** Called when the user picks a variation. The database version saves it here. */
-  onSelectAsset?: (assetId: string) => void;
+  /** Saves the ad or version the user picked. */
+  selectAd: SelectAction;
 };
 
 function latestGeneration(chat: Chat): Generation | null {
@@ -27,25 +27,29 @@ function latestGeneration(chat: Chat): Generation | null {
 }
 
 /** A chat: the conversation with its variations, and the preview. */
-export function StudioChat({ chat, action, retry, onSelectAsset }: StudioChatProps) {
+export function StudioChat({ chat, action, retry, selectAd }: StudioChatProps) {
   const latest = latestGeneration(chat);
   const generations = chat.messages.flatMap((m) => (m.generation ? [m.generation] : []));
   useLiveAds(generations);
 
-  // The user's pick lasts until the next prompt. Otherwise the server's choice shows, so a new ad appears by itself.
-  const [pick, setPick] = useState<{ assetId: string; during: string | undefined } | null>(null);
-  const picked = pick && pick.during === latest?.id ? pick.assetId : null;
-  const selectedId = picked ?? chat.selectedAssetId;
+  // A pick shows at once and is saved. After that the server's choice shows, so a finished edit appears by itself.
+  const [selectedId, showSelected] = useOptimistic(chat.selectedAssetId);
+  const [, startSelecting] = useTransition();
   const [ratio, setRatio] = useState<AspectRatio>("4:5");
   const [resizeOpen, setResizeOpen] = useState(false);
-  const [mode, setMode] = useState<"generate" | "edit">("generate");
+  const [mode, setMode] = useState<PromptMode>("generate");
   const composer = useRef<ComposerHandle>(null);
   const scroller = useRef<HTMLOListElement>(null);
 
-  // The preview shows the generation that holds the selected ad, or the latest one.
-  const holder = generations.find((g) => g.ads.some((ad) => ad.asset && ad.asset.id === selectedId)) ?? null;
-  const previewGeneration = holder ?? latest;
-  const selected = holder?.ads.find((ad) => ad.asset?.id === selectedId)?.asset ?? null;
+  // The preview shows the selected ad, the ads its original was made with, and its versions.
+  const ads = generations.flatMap((g) => g.ads);
+  const selectedAd = ads.find((ad) => ad.asset && ad.asset.id === selectedId) ?? null;
+  const selected = selectedAd?.asset ?? null;
+  const originalId = selectedAd?.originalId ?? null;
+  const previewGeneration =
+    (originalId && generations.find((g) => g.ads.some((ad) => ad.asset?.id === originalId))) || latest;
+  const versions = originalId ? ads.filter((ad) => ad.originalId === originalId && ad.status !== "failed") : [];
+  const target = selected ? { assetId: selected.id, name: selectedAd?.originalName ?? "this ad" } : null;
 
   // Open at the newest message, and follow new ones.
   useEffect(() => {
@@ -54,8 +58,14 @@ export function StudioChat({ chat, action, retry, onSelectAsset }: StudioChatPro
   }, [chat.id, chat.messages.length]);
 
   function select(assetId: string) {
-    setPick({ assetId, during: latest?.id });
-    onSelectAsset?.(assetId);
+    startSelecting(async () => {
+      showSelected(assetId);
+      try {
+        await selectAd(chat.id, assetId);
+      } catch {
+        // Offline: the saved choice comes back.
+      }
+    });
   }
 
   function openResize() {
@@ -81,11 +91,12 @@ export function StudioChat({ chat, action, retry, onSelectAsset }: StudioChatPro
           {chat.messages.findLast((m) => m.generation)?.text}
         </p>
 
-        <ol ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 py-5 lg:overflow-y-auto lg:pr-2">
+        {/* relative keeps the messages' sr-only labels inside the scroller. Without it they make the page scroll. */}
+        <ol ref={scroller} className="relative flex min-h-0 flex-1 flex-col gap-5 py-5 lg:overflow-y-auto lg:pr-2">
           {chat.messages.map((message) => {
             const generation = message.generation;
             return (
-              <MessageBubble key={message.id} role={message.role} text={message.text} time={formatClock(message.createdAt)}>
+              <MessageBubble key={message.id} role={message.role} text={message.text} label={message.label} time={formatClock(message.createdAt)}>
                 {message.photo ? (
                   <ImageTile src={message.photo.url} alt={message.photo.alt} sizes="160px" className="size-40" />
                 ) : null}
@@ -108,8 +119,9 @@ export function StudioChat({ chat, action, retry, onSelectAsset }: StudioChatPro
             ref={composer}
             chatId={chat.id}
             action={action}
-            mode={mode}
+            mode={target ? mode : "generate"}
             onModeChange={setMode}
+            target={target}
             onResize={openResize}
           />
         </div>
@@ -118,6 +130,7 @@ export function StudioChat({ chat, action, retry, onSelectAsset }: StudioChatPro
       <PreviewPanel
         generation={previewGeneration}
         selected={selected}
+        versions={versions}
         onSelect={select}
         ratio={ratio}
         onRatioChange={setRatio}

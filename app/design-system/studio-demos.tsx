@@ -6,6 +6,7 @@ import type { PromptFormState } from "@/components/studio/form-state";
 import { ChatSidebar } from "@/components/studio/chat-sidebar";
 import { MessageBubble } from "@/components/studio/message-bubble";
 import { VariationGrid } from "@/components/studio/variation-grid";
+import { VersionRow } from "@/components/studio/version-row";
 import type { Asset } from "@/lib/data/types";
 import { placeholders } from "./placeholders";
 
@@ -16,6 +17,8 @@ const perfume: Asset = {
   width: 1122,
   height: 1402,
 };
+
+const generated = { action: "generate", originalId: perfume.id, originalName: "Ad 1" } as const;
 
 const statuses = [
   { status: "queued", label: "waiting" },
@@ -81,10 +84,21 @@ export function StudioDemos() {
             id: "demo-mixed",
             status: "succeeded",
             ads: [
-              { id: "demo-ad-1", status: "succeeded", asset: perfume, error: null },
-              { id: "demo-ad-2", status: "failed", asset: null, error: "This one took too long. Try again." },
+              { id: "demo-ad-1", status: "succeeded", asset: perfume, error: null, ...generated },
+              { id: "demo-ad-2", status: "failed", asset: null, error: "This one took too long. Try again.", ...generated },
             ],
           }}
+        />
+      </Row>
+
+      <Row name="Versions">
+        <VersionRow
+          selectedAssetId="demo-version"
+          versions={[
+            { id: "demo-v1", status: "succeeded", asset: perfume, error: null, ...generated },
+            { id: "demo-v2", status: "succeeded", asset: { ...perfume, id: "demo-version" }, error: null, ...generated, action: "background" },
+            { id: "demo-v3", status: "running", asset: null, error: null, ...generated, action: "remove" },
+          ]}
         />
       </Row>
 
@@ -110,6 +124,7 @@ export function StudioDemos() {
       <Row name="Messages">
         <ol className="flex w-full max-w-xl flex-col gap-5">
           <MessageBubble role="user" text="Create a luxury perfume campaign for our new fragrance." time="10:24" />
+          <MessageBubble role="user" label="Background · Ad 2" text="A marble table at sunset." time="10:27" />
           <MessageBubble role="assistant" text="Perfect. Here are 3 ad concepts for your perfume." time="10:25" />
         </ol>
       </Row>

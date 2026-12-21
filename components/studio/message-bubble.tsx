@@ -6,6 +6,8 @@ import { cx } from "@/components/ui/cx";
 type MessageBubbleProps = {
   role: "user" | "assistant";
   text: string;
+  /** A small line above the text, for example "Background · Ad 2". */
+  label?: string | null;
   /** Already formatted, for example "10:24". */
   time: string;
   /** Shown under the bubble, for example the variations. */
@@ -13,7 +15,7 @@ type MessageBubbleProps = {
 };
 
 /** One chat message: an avatar, a bordered bubble and its time. */
-export function MessageBubble({ role, text, time, children }: MessageBubbleProps) {
+export function MessageBubble({ role, text, label, time, children }: MessageBubbleProps) {
   return (
     <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-2.5 gap-y-3 md:grid-cols-[2.5rem_minmax(0,1fr)] md:gap-x-4">
       <span
@@ -29,6 +31,9 @@ export function MessageBubble({ role, text, time, children }: MessageBubbleProps
         )}
       </span>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-1 rounded-lg border border-line px-4 py-3 md:px-5">
+        {label ? (
+          <span className="w-full font-mono text-xs uppercase tracking-label text-ink-muted">{label}</span>
+        ) : null}
         <p className="min-w-0 flex-1 whitespace-pre-line text-body">
           <span className="sr-only">{role === "user" ? "You: " : "AdMuse: "}</span>
           {text}

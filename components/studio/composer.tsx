@@ -3,39 +3,60 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { useActionState, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Crop, Pencil, Plus, Send, Sparkles } from "lucide-react";
+import { Crop, Eraser, Image as ImageIcon, Pencil, Plus, Send, Sparkles } from "lucide-react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { initialPromptState, PROMPT_LIMIT, type PromptAction, type PromptFormState } from "./form-state";
+import { initialPromptState, PROMPT_LIMIT, type PromptAction, type PromptFormState, type PromptMode } from "./form-state";
 
 export type ComposerHandle = { focus: () => void };
 
 type ComposerProps = {
   chatId: string;
   action: PromptAction;
-  mode: "generate" | "edit";
-  onModeChange: (mode: "generate" | "edit") => void;
+  mode: PromptMode;
+  onModeChange: (mode: PromptMode) => void;
+  /** The ad an edit starts from. Null turns Edit, Background and Remove off. */
+  target: { assetId: string; name: string } | null;
   onResize: () => void;
   ref?: Ref<ComposerHandle>;
 };
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4" } as const;
 
+const FIELDS: Record<PromptMode, { label: string; placeholder: string }> = {
+  generate: { label: "Describe your next ad", placeholder: "Describe your next ad…" },
+  edit: { label: "Describe your edit", placeholder: "Describe your edit…" },
+  background: {
+    label: "Describe the new background, or leave it empty",
+    placeholder: "New scene, or leave it empty…",
+  },
+  remove: { label: "What should go?", placeholder: "What should go? For example, the cup…" },
+};
+
+const EDITS = [
+  { mode: "edit", name: "Edit", Icon: Pencil },
+  { mode: "background", name: "Background", Icon: ImageIcon },
+  { mode: "remove", name: "Remove", Icon: Eraser },
+] as const;
+
 /** The prompt box under a chat and its action pills. */
-export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: ComposerProps) {
+export function Composer({ chatId, action, mode, onModeChange, target, onResize, ref }: ComposerProps) {
   const [prompt, setPrompt] = useState("");
-  // One key per draft, so sending the same draft twice saves it once. Changing the text makes a new draft.
-  const draftKey = useRef<string | null>(null);
+  // One key per draft, so sending the same draft twice saves it once. Another text, mode or ad is a new draft.
+  const draft = useRef<{ content: string; key: string } | null>(null);
 
   async function send(previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
-    draftKey.current ??= crypto.randomUUID();
-    formData.set("idempotencyKey", draftKey.current);
+    const content = JSON.stringify(["mode", "prompt", "sourceAssetId"].map((name) => formData.get(name)));
+    if (draft.current?.content !== content) draft.current = { content, key: crypto.randomUUID() };
+    formData.set("idempotencyKey", draft.current.key);
     try {
       const result = await action(previous, formData);
       if (result.status === "sent") {
-        draftKey.current = null;
+        draft.current = null;
         setPrompt("");
+        // An edit mode stays on, to keep refining. New ads start over.
+        if (formData.get("mode") === "generate") onModeChange("generate");
       }
       return result;
     } catch (error) {
@@ -53,16 +74,19 @@ export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: 
   return (
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="chatId" value={chatId} />
+      {target ? <input type="hidden" name="sourceAssetId" value={target.assetId} /> : null}
+      {target && mode !== "generate" ? (
+        <p aria-live="polite" className="-mb-1 px-5 font-mono text-xs uppercase tracking-label text-ink-muted">
+          Editing {target.name}
+        </p>
+      ) : null}
       <Input
         ref={inputRef}
         name="prompt"
-        label={mode === "edit" ? "Describe your edit" : "Describe your next ad"}
-        placeholder={mode === "edit" ? "Describe your edit…" : "Describe your next ad…"}
+        label={FIELDS[mode].label}
+        placeholder={FIELDS[mode].placeholder}
         value={prompt}
-        onChange={(event) => {
-          setPrompt(event.target.value);
-          draftKey.current = null;
-        }}
+        onChange={(event) => setPrompt(event.target.value)}
         maxLength={PROMPT_LIMIT}
         autoComplete="off"
         shape="pill"
@@ -89,18 +113,22 @@ export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: 
         <Button type="submit" name="mode" value="generate" variant="action" size="sm" icon={<Sparkles {...icon} />} loading={pending}>
           Generate
         </Button>
-        <Button
-          variant={mode === "edit" ? "ghost" : "secondary"}
-          size="sm"
-          aria-pressed={mode === "edit"}
-          icon={<Pencil {...icon} />}
-          onClick={() => {
-            onModeChange(mode === "edit" ? "generate" : "edit");
-            inputRef.current?.focus();
-          }}
-        >
-          Edit
-        </Button>
+        {EDITS.map(({ mode: edit, name, Icon }) => (
+          <Button
+            key={edit}
+            variant={mode === edit ? "ghost" : "secondary"}
+            size="sm"
+            aria-pressed={mode === edit}
+            disabled={!target}
+            icon={<Icon {...icon} />}
+            onClick={() => {
+              onModeChange(mode === edit ? "generate" : edit);
+              inputRef.current?.focus();
+            }}
+          >
+            {name}
+          </Button>
+        ))}
         <Button variant="secondary" size="sm" icon={<Crop {...icon} />} onClick={onResize}>
           Resize
         </Button>

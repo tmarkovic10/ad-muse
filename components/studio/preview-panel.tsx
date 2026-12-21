@@ -1,7 +1,7 @@
 "use client";
 
 import { Crop, Download, Pencil } from "lucide-react";
-import type { Asset, Generation } from "@/lib/data/types";
+import type { Ad, Asset, Generation } from "@/lib/data/types";
 import { Barcode } from "@/components/ui/barcode";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
@@ -11,6 +11,7 @@ import { Logo } from "@/components/ui/logo";
 import { AdTile } from "./ad-tile";
 import type { AspectRatio } from "./form-state";
 import { StudioPanel } from "./studio-panel";
+import { VersionRow } from "./version-row";
 
 const ratioBox: Record<AspectRatio, string> = {
   "1:1": "aspect-square",
@@ -28,6 +29,8 @@ type PreviewPanelProps = {
   /** The generation whose ads are shown. Null shows the empty state: logo and a short note, no buttons. */
   generation: Generation | null;
   selected: Asset | null;
+  /** The selected ad's original and all its edits. The row shows once there is an edit. */
+  versions?: Ad[];
   onSelect?: (assetId: string) => void;
   ratio: AspectRatio;
   onRatioChange?: (ratio: AspectRatio) => void;
@@ -43,6 +46,7 @@ const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4.5" } a
 export function PreviewPanel({
   generation,
   selected,
+  versions = [],
   onSelect,
   ratio,
   onRatioChange,
@@ -99,6 +103,10 @@ export function PreviewPanel({
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {versions.length > 1 ? (
+          <VersionRow versions={versions} selectedAssetId={selected?.id} onSelect={onSelect} />
         ) : null}
 
         {resizeOpen && ready ? (

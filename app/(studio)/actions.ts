@@ -8,26 +8,31 @@ import type { PromptFormState, SignedUpload } from "@/components/studio/form-sta
 import { PROMPT_LIMIT } from "@/components/studio/form-state";
 import { requireUserId } from "@/lib/auth";
 import { confirmUpload, signUpload } from "@/lib/cloudinary/uploads";
-import { createChatWithPhoto, sendInChat } from "@/lib/data/studio";
-import type { SendInput } from "@/lib/data/types";
+import { createChatWithPhoto, editInChat, selectAsset, sendInChat } from "@/lib/data/studio";
+import type { SendInput, SendResult } from "@/lib/data/types";
 import { runJobs } from "@/lib/jobs/run";
 import { queueRetry } from "@/lib/jobs/transitions";
 
 const SendPrompt = z.object({
   chatId: z.string().min(1).max(100).optional(),
-  prompt: z
-    .string("Describe the ad you want.")
-    .trim()
-    .min(1, "Describe the ad you want.")
-    .max(PROMPT_LIMIT, `Keep it under ${PROMPT_LIMIT} characters.`),
-  mode: z.enum(["generate", "edit"]),
+  prompt: z.string("Describe the ad you want.").trim().max(PROMPT_LIMIT, `Keep it under ${PROMPT_LIMIT} characters.`),
+  mode: z.enum(["generate", "edit", "background", "remove"]),
 });
+
+/** What to say when the text is empty. A background can do without. */
+const EMPTY = {
+  generate: "Describe the ad you want.",
+  edit: "Describe your edit.",
+  background: null,
+  remove: "Say what to remove.",
+};
 
 const Key = z.uuid();
 
 const MESSAGES = {
   not_found: "This chat doesn't exist.",
-  edit_not_connected: "Editing an ad isn't connected yet. Tap Edit again to make new ads.",
+  ad_not_found: "Pick an ad first, then try again.",
+  nothing_to_remove: "Say what to remove, for example \"the cup\".",
   not_sent: "That didn't send. Try again.",
   photo_not_found: "We can't find that photo. Add it again.",
   photo_unsupported: "That photo can't be used. Pick a JPG, PNG or WebP up to 10 MB.",
@@ -42,7 +47,7 @@ export async function createUpload(): Promise<SignedUpload> {
   return signUpload(userId);
 }
 
-/** Starts a new chat with a photo, or sends a prompt in one. A public endpoint: check the user, then the input. */
+/** Starts a new chat with a photo, sends a prompt in one, or edits one of its ads. A public endpoint: check the user, then the input. */
 export async function sendPrompt(_previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
   const userId = await requireUserId();
 
@@ -55,14 +60,22 @@ export async function sendPrompt(_previous: PromptFormState, formData: FormData)
     return { status: "error", message: parsed.error.issues[0]?.message ?? "Check your prompt.", field: "prompt" };
   }
   const { chatId, prompt, mode } = parsed.data;
-  if (mode === "edit") return { status: "error", message: MESSAGES.edit_not_connected };
+  const empty = EMPTY[mode];
+  if (!prompt && empty) return { status: "error", message: empty, field: "prompt" };
 
   const key = Key.safeParse(formData.get("idempotencyKey"));
   // A new chat's key comes with its uploaded photo.
   if (!key.success) return { status: "error", message: chatId ? MESSAGES.not_sent : MESSAGES.photo_not_found };
   const input = { prompt, idempotencyKey: key.data };
 
-  const result = chatId ? await sendInChat(userId, chatId, input) : await startChat(userId, input, formData);
+  let result: SendResult | Awaited<ReturnType<typeof startChat>>;
+  if (mode !== "generate") {
+    const source = z.uuid().safeParse(formData.get("sourceAssetId"));
+    if (!chatId || !source.success) return { status: "error", message: MESSAGES.ad_not_found };
+    result = await editInChat(userId, chatId, { ...input, action: mode, sourceAssetId: source.data });
+  } else {
+    result = chatId ? await sendInChat(userId, chatId, input) : await startChat(userId, input, formData);
+  }
   if (!result.ok) return { status: "error", message: MESSAGES[result.error] };
 
   if (result.jobIds.length > 0) after(() => runJobs(userId, result.jobIds));
@@ -78,6 +91,14 @@ async function startChat(userId: string, input: SendInput, formData: FormData) {
   const confirmed = await confirmUpload(userId, uploadId.data);
   if (!confirmed.ok) return confirmed;
   return createChatWithPhoto(userId, confirmed.photo, input);
+}
+
+/** Shows another ad or version, and keeps it for the next visit and the next edit. */
+export async function selectAd(chatId: string, assetId: string): Promise<void> {
+  const userId = await requireUserId();
+  const ids = z.object({ chatId: z.uuid(), assetId: z.uuid() }).safeParse({ chatId, assetId });
+  if (ids.success) await selectAsset(userId, ids.data.chatId, ids.data.assetId);
+  refresh();
 }
 
 /** Makes one failed ad again, in its place. The other ads stay. */

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { StudioChat } from "@/components/studio/studio-chat";
 import { requireUserId } from "@/lib/auth";
 import { getChat } from "@/lib/data/studio";
-import { retryAd, sendPrompt } from "../../actions";
+import { retryAd, selectAd, sendPrompt } from "../../actions";
 
 /** Ads are made in after(), for up to 90 s plus the last calls. */
 export const maxDuration = 150;
@@ -13,5 +13,5 @@ export default async function ChatPage({ params }: PageProps<"/chat/[chatId]">) 
   const { chatId } = await params;
   const chat = await getChat(userId, chatId);
   if (!chat) notFound();
-  return <StudioChat key={chat.id} chat={chat} action={sendPrompt} retry={retryAd} />;
+  return <StudioChat key={chat.id} chat={chat} action={sendPrompt} retry={retryAd} selectAd={selectAd} />;
 }
