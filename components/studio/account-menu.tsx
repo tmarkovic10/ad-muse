@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { UserRound } from "lucide-react";
 import { PortalProvider, Switcher, UIProvider } from "@clerk/nextjs/preview";
 import { cx } from "@/components/ui/cx";
 import { menuText } from "@/components/auth/team-text";
@@ -35,6 +36,8 @@ export function AccountMenu({ variant }: AccountMenuProps) {
             <Switcher
               showTriggerLabel={sidebar}
               triggerBadge={false}
+              customMenuItems={[{ id: "profile", label: "Profile", icon: <UserRound aria-hidden strokeWidth={1.75} />, href: "/profile" }]}
+              menuItemOrder={["profile", "settings", "inviteMembers"]}
               afterSelectOrganizationUrl="/"
               afterSelectPersonalUrl="/"
               afterCreateOrganizationUrl="/"

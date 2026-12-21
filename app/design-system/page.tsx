@@ -40,8 +40,9 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Pill } from "@/components/ui/pill";
 import { Swatch } from "@/components/ui/swatch";
 import { TopNav } from "@/components/ui/top-nav";
-import { FavoriteDemo, SheetDemo } from "./demos";
+import { ConfirmDemo, FavoriteDemo, SheetDemo } from "./demos";
 import { palette, placeholders, proposedColors } from "./placeholders";
+import { ProfileDemos } from "./profile-demos";
 import { SpacingScale } from "./spacing-scale";
 import { StudioDemos } from "./studio-demos";
 import { TypeSpecimen } from "./type-specimen";
@@ -351,6 +352,12 @@ function States() {
           <StateCell label="closed, click to open"><SheetDemo /></StateCell>
         </StateRow>
 
+        <StateRow name="Confirm dialog">
+          <StateCell label="click to open"><ConfirmDemo /></StateCell>
+          <StateCell label="working, stays open 3 s"><ConfirmDemo result="slow" /></StateCell>
+          <StateCell label="failed"><ConfirmDemo result="error" /></StateCell>
+        </StateRow>
+
         <StateRow name="Checkbox">
           <StateCell label="unchecked"><Checkbox label="Remember me" /></StateCell>
           <StateCell label="checked"><Checkbox label="Remember me" defaultChecked /></StateCell>
@@ -418,6 +425,7 @@ function States() {
       </Panel>
 
       <StudioDemos />
+      <ProfileDemos />
 
       <Panel title="More tokens">
         <StateRow name="Proposed colors">

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Panel } from "@/components/ui/panel";
 import { AdTile } from "@/components/studio/ad-tile";
 import { ChatListItem } from "@/components/studio/chat-list-item";
-import type { PromptFormState } from "@/components/studio/form-state";
+import type { DeleteChatState, PromptFormState } from "@/components/studio/form-state";
 import { ChatSidebar } from "@/components/studio/chat-sidebar";
 import { ExtendForm } from "@/components/studio/extend-form";
 import { HeadlineForm } from "@/components/studio/headline-form";
@@ -50,6 +50,11 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 /** Does nothing, so the forms can show here. */
+async function idleDelete(): Promise<DeleteChatState> {
+  "use server";
+  return { status: "idle" };
+}
+
 async function idle(): Promise<PromptFormState> {
   "use server";
   return { status: "idle" };
@@ -134,19 +139,21 @@ export function StudioDemos() {
       <Row name="Chat row">
         <ul className="w-80 max-w-full">
           <ChatListItem
-            chat={{ id: "demo-1", title: "Perfume Campaign", thumbnailUrl: placeholders.perfume, updatedAt: now }}
+            chat={{ id: "demo-1", title: "Perfume Campaign", thumbnailUrl: placeholders.perfume, updatedAt: now, canDelete: true, deleting: false }}
+            deleteChat={idleDelete}
             time="10:24"
             active
           />
         </ul>
         <ul className="w-80 max-w-full">
           <ChatListItem
-            chat={{ id: "demo-2", title: "Sneaker Launch", thumbnailUrl: placeholders.sneaker, updatedAt: now }}
+            chat={{ id: "demo-2", title: "Sneaker Launch", thumbnailUrl: placeholders.sneaker, updatedAt: now, canDelete: true, deleting: true }}
+            deleteChat={idleDelete}
             time="Oct 26"
           />
         </ul>
         <ul className="w-80 max-w-full">
-          <ChatListItem chat={{ id: "demo-3", title: "No photo yet", thumbnailUrl: null, updatedAt: now }} time="Oct 20" />
+          <ChatListItem chat={{ id: "demo-3", title: "No photo yet", thumbnailUrl: null, updatedAt: now, canDelete: false, deleting: false }} deleteChat={idleDelete} time="Oct 20" />
         </ul>
       </Row>
 
@@ -163,13 +170,13 @@ export function StudioDemos() {
 
       <Row name="Sidebar, empty">
         <div className="h-64 w-80 max-w-full">
-          <ChatSidebar chats={[]} now={now} />
+          <ChatSidebar chats={[]} deleteChat={idleDelete} now={now} />
         </div>
         <div className="h-64 w-80 max-w-full">
-          <ChatSidebar chats={[]} now={now} team />
+          <ChatSidebar chats={[]} deleteChat={idleDelete} now={now} team />
         </div>
         <div className="h-64 w-80 max-w-full">
-          <ChatSidebar chats={[]} hidden={3} now={now} />
+          <ChatSidebar chats={[]} deleteChat={idleDelete} hidden={3} now={now} />
         </div>
       </Row>
 

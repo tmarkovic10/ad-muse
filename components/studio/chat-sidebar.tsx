@@ -9,6 +9,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
 import { AccountMenu } from "./account-menu";
 import { ChatListItem } from "./chat-list-item";
+import type { DeleteChatAction } from "./form-state";
 import { formatListTime } from "./format";
 
 type ChatSidebarProps = {
@@ -20,10 +21,11 @@ type ChatSidebarProps = {
   /** True while a team is open. */
   team?: boolean;
   onNavigate?: () => void;
+  deleteChat: DeleteChatAction;
 };
 
 /** New chat, the user's recent chats, then the account menu. The current chat comes from the URL. */
-export function ChatSidebar({ chats, hidden = 0, now, team = false, onNavigate }: ChatSidebarProps) {
+export function ChatSidebar({ chats, hidden = 0, now, team = false, onNavigate, deleteChat }: ChatSidebarProps) {
   const pathname = usePathname();
 
   return (
@@ -50,6 +52,8 @@ export function ChatSidebar({ chats, hidden = 0, now, team = false, onNavigate }
                 time={formatListTime(chat.updatedAt, now)}
                 active={pathname === `/chat/${chat.id}`}
                 onNavigate={onNavigate}
+                team={team}
+                deleteChat={deleteChat}
               />
             ))}
           </ul>

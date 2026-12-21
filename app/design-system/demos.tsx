@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import { Heart, PanelLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { Sheet } from "@/components/ui/sheet";
 
@@ -30,6 +31,27 @@ export function SheetDemo() {
       <Sheet open={open} onOpenChange={setOpen} title="Chats">
         <p className="text-sm text-ink-muted">Esc, the backdrop or Close shuts it. Focus returns to the button.</p>
       </Sheet>
+    </>
+  );
+}
+
+/** Opens a ConfirmDialog. Its Delete button does nothing, or waits, or shows an error. */
+export function ConfirmDemo({ result }: { result?: "slow" | "error" }) {
+  const [open, setOpen] = useState(false);
+  const [error, submit, pending] = useActionState(async () => {
+    if (result === "slow") await new Promise((done) => setTimeout(done, 3000));
+    if (result === "error") return "Couldn't delete it. Try again.";
+    setOpen(false);
+    return undefined;
+  }, undefined);
+  return (
+    <>
+      <Button variant="danger" size="sm" onClick={() => setOpen(true)}>
+        Delete
+      </Button>
+      <ConfirmDialog open={open} onOpenChange={setOpen} title="Delete this?" confirmLabel="Delete" action={submit} pending={pending} error={error}>
+        <p>Nothing is deleted here. Cancel has the focus, and Esc or the backdrop closes it.</p>
+      </ConfirmDialog>
     </>
   );
 }

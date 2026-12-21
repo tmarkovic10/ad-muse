@@ -8,6 +8,7 @@ import { AccountMenu } from "@/components/studio/account-menu";
 import { StudioShell } from "@/components/studio/studio-shell";
 import { requireWorkspace } from "@/lib/auth";
 import { getUsage, listChats } from "@/lib/data/studio";
+import { deleteChat } from "./actions";
 
 // The layout itself stays synchronous so the frame renders at once. Each part that
 // reads user data starts with requireWorkspace() and streams in behind its own Suspense.
@@ -39,12 +40,12 @@ async function Header() {
 
 async function Sidebar() {
   const props = await loadChats();
-  return <ChatSidebar {...props} />;
+  return <ChatSidebar {...props} deleteChat={deleteChat} />;
 }
 
 async function Drawer() {
   const props = await loadChats();
-  return <ChatsDrawer {...props} />;
+  return <ChatsDrawer {...props} deleteChat={deleteChat} />;
 }
 
 export default function StudioLayout({ children }: LayoutProps<"/">) {

@@ -21,6 +21,11 @@ export type PromptMode = "generate" | "edit" | "background" | "remove";
 /** Saves which ad the chat shows. */
 export type SelectAction = (chatId: string, assetId: string) => Promise<void>;
 
+export type DeleteChatState = { status: "idle" } | { status: "error"; message: string };
+
+/** Deletes the chat named in the form. When it is the open one, it goes back to a new chat. */
+export type DeleteChatAction = (state: DeleteChatState, formData: FormData) => Promise<DeleteChatState>;
+
 export const initialPromptState: PromptFormState = { status: "idle" };
 
 export const PROMPT_LIMIT = 500;

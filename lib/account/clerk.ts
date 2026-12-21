@@ -53,8 +53,14 @@ function providerName(provider: string) {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-export async function readProfile(userId: string): Promise<Profile> {
-  const user = Person.parse(await withTimeout(clerk().users.getUser(userId), WRITE_MS));
+/** Null once their Clerk user is gone: the page is read once more while a deleted account is signed out. */
+export async function readProfile(userId: string): Promise<Profile | null> {
+  const answer = await withTimeout(clerk().users.getUser(userId), WRITE_MS).catch((error: unknown) => {
+    if (isGone(error)) return null;
+    throw error;
+  });
+  if (!answer) return null;
+  const user = Person.parse(answer);
   const email = user.primaryEmailAddress?.emailAddress ?? "";
   const name = user.fullName?.trim() || email;
   return {
@@ -134,6 +140,16 @@ export async function listTeams(userId: string): Promise<Team[]> {
   } catch (error) {
     if (isGone(error)) return [];
     throw error;
+  }
+}
+
+/** The open team's name, or null when Clerk can't say. */
+export async function readTeamName(teamId: string): Promise<string | null> {
+  try {
+    return (await withTimeout(clerk().organizations.getOrganization({ organizationId: teamId }), READ_MS)).name;
+  } catch (error) {
+    console.error("Clerk couldn't name a team:", error instanceof Error ? error.message : "unknown error");
+    return null;
   }
 }
 

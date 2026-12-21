@@ -4,13 +4,15 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import type { PromptFormState, SignedUpload } from "@/components/studio/form-state";
+import type { DeleteChatState, PromptFormState, SignedUpload } from "@/components/studio/form-state";
 import { PROMPT_LIMIT } from "@/components/studio/form-state";
 import { requireWorkspace } from "@/lib/auth";
 import { checkHeadline } from "@/lib/actions/headline";
 import { previewUrl } from "@/lib/cloudinary/ad-image";
 import { requestEffect } from "@/lib/cloudinary/effects";
 import { confirmUpload, signUpload } from "@/lib/cloudinary/uploads";
+import { isLeaving } from "@/lib/account/delete";
+import { deleteChat as deleteChatData } from "@/lib/data/delete-chat";
 import { createChatWithPhoto, editInChat, getAdImage, saveHeadline, selectAsset, sendInChat } from "@/lib/data/studio";
 import type { Caller, Member, SendInput, SendResult } from "@/lib/data/types";
 import { runJobs } from "@/lib/jobs/run";
@@ -45,6 +47,8 @@ const MESSAGES = {
   photo_unavailable: "Couldn't check your photo. Try again.",
   photo_used: "This photo is already in another chat. Add it again.",
   account_deleted: "This account is being deleted.",
+  still_making: "An ad in this chat is still being made. Try again in a minute.",
+  not_deleted: "Couldn't finish deleting this chat. Try again.",
   too_many_concepts: "Your plan doesn't make that many ads at once. Pick fewer, or upgrade.",
   headline_refused: "That headline can't be drawn. Try other words.",
   headline_unchecked: "Couldn't draw your headline. Try again.",
@@ -71,6 +75,8 @@ export async function createUpload(workspaceId: string): Promise<SignedUpload | 
   if (!drawnFor(caller, workspaceId)) return { error: MESSAGES.switched };
   // An unpaid team can't make anything from a photo, so don't store one.
   if (PLANS[caller.plan].generations === 0) return { error: limitText(caller.plan) };
+  // An account that is being deleted has had its photos removed already.
+  if (await isLeaving(caller.userId)) return { error: MESSAGES.account_deleted };
   return signUpload(caller.workspaceId);
 }
 
@@ -184,4 +190,24 @@ export async function extendAd(_previous: PromptFormState, formData: FormData): 
   if (jobId) after(() => runJobs(caller, [jobId]));
   refresh();
   return { status: "sent" };
+}
+
+/** Deletes one chat with its photo and ads. If it stops halfway, the list offers to try again. */
+export async function deleteChat(_previous: DeleteChatState, formData: FormData): Promise<DeleteChatState> {
+  const caller = await requireWorkspace();
+  const chatId = z.uuid().safeParse(formData.get("chatId"));
+  if (!chatId.success) return { status: "error", message: MESSAGES.not_found };
+  let error: "not_found" | "still_making" | "not_deleted" | null;
+  try {
+    const result = await deleteChatData(caller, chatId.data);
+    error = result.ok ? null : result.error;
+  } catch (reason) {
+    console.error("A chat wasn't fully deleted:", reason instanceof Error ? reason.message : "unknown error");
+    error = "not_deleted";
+  }
+  if (error === "still_making") return { status: "error", message: MESSAGES.still_making };
+  refresh();
+  // Its page is gone, also when only some of it is.
+  if (formData.get("active") && error !== "not_found") redirect("/");
+  return error ? { status: "error", message: MESSAGES[error] } : { status: "idle" };
 }

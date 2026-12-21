@@ -7,16 +7,18 @@ import type { ChatSummary } from "@/lib/data/types";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { ChatSidebar } from "./chat-sidebar";
+import type { DeleteChatAction } from "./form-state";
 
 type ChatsDrawerProps = {
   chats: ChatSummary[];
   hidden?: number;
   now: Date;
   team?: boolean;
+  deleteChat: DeleteChatAction;
 };
 
 /** Below xl: a "Chats" button that opens the sidebar in a sheet, and New chat. */
-export function ChatsDrawer({ chats, hidden, now, team }: ChatsDrawerProps) {
+export function ChatsDrawer({ chats, hidden, now, team, deleteChat }: ChatsDrawerProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -35,7 +37,7 @@ export function ChatsDrawer({ chats, hidden, now, team }: ChatsDrawerProps) {
         New chat
       </Link>
       <Sheet open={open} onOpenChange={setOpen} title="Chats">
-        <ChatSidebar chats={chats} hidden={hidden} now={now} team={team} onNavigate={() => setOpen(false)} />
+        <ChatSidebar chats={chats} hidden={hidden} now={now} team={team} deleteChat={deleteChat} onNavigate={() => setOpen(false)} />
       </Sheet>
     </div>
   );

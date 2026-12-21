@@ -1,16 +1,21 @@
 import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
+import { AppHeader } from "@/components/app-header";
 import { FreeButton, ProButton, StartLink, TeamButton, UpgradeOff } from "@/components/pricing/plan-buttons";
 import { PlanCard } from "@/components/pricing/plan-card";
-import { PricingHeader } from "@/components/pricing/pricing-header";
 import { HeaderSkeleton } from "@/components/studio/skeletons";
 import { Barcode } from "@/components/ui/barcode";
 import { CornerFrame } from "@/components/ui/corner-frame";
 import { Glow } from "@/components/ui/glow";
 import { ImageTile } from "@/components/ui/image-tile";
+import { getWorkspace } from "@/lib/auth";
 import { adPhotos } from "@/lib/data/sample-photos";
 
 export const metadata = { title: "Pricing · AdMuse" };
+
+async function Header() {
+  return <AppHeader caller={await getWorkspace()} active="pricing" />;
+}
 
 /**
  * /pricing, open to everyone (proxy.ts), so it doesn't call requireWorkspace(). The plans are static.
@@ -20,7 +25,7 @@ export default function PricingPage() {
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-6 p-4 md:p-6 lg:gap-10">
       <Suspense fallback={<HeaderSkeleton />}>
-        <PricingHeader />
+        <Header />
       </Suspense>
 
       <main>

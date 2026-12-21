@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { cx, disabledLook, focusRing } from "./cx";
 
-export type ButtonVariant = "primary" | "action" | "secondary" | "ghost";
+export type ButtonVariant = "primary" | "action" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const variants: Record<ButtonVariant, string> = {
@@ -10,6 +10,7 @@ const variants: Record<ButtonVariant, string> = {
   action: "bg-yellow text-ink hovered:brightness-95",
   secondary: "border-[1.5px] border-ink text-ink hovered:bg-sand",
   ghost: "bg-mint text-ink hovered:brightness-95",
+  danger: "bg-danger text-cream hovered:brightness-95",
 };
 
 const sizes: Record<ButtonSize, string> = {
