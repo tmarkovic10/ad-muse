@@ -14,7 +14,8 @@
     "check:provider": "tsx scripts/check-provider.ts",
     "check:jobs": "tsx scripts/check-jobs.ts",
     "check:formats": "tsx scripts/check-formats.ts",
-    "check:billing": "tsx scripts/check-billing.ts"
+    "check:billing": "tsx scripts/check-billing.ts",
+    "check:delete": "tsx scripts/check-delete.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",

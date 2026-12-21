@@ -104,6 +104,10 @@ export type ChatSummary = {
   title: string;
   thumbnailUrl: string | null;
   updatedAt: Date;
+  /** The caller started it, or is an admin of its team. */
+  canDelete: boolean;
+  /** Its delete started and didn't finish. It can't be opened, only deleted again. */
+  deleting: boolean;
 };
 
 export type Usage = {

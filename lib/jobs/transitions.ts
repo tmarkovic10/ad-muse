@@ -8,7 +8,7 @@ import { EDIT_COST, type EditAction } from "@/lib/actions/edit";
 import { FILL_COST, FILL_STEP } from "@/lib/actions/fill";
 import { AD_COST, adPrompts } from "@/lib/actions/generate";
 import type { StoredResult } from "@/lib/cloudinary/generation";
-import { chatIsOpen } from "@/lib/data/history";
+import { lockOpenChat } from "@/lib/data/history";
 import type { Caller, Member } from "@/lib/data/types";
 import { LimitReached, charge, refund } from "@/lib/data/usage";
 import { or } from "@prisma/orm-postgres/orm-client";
@@ -29,9 +29,13 @@ export function currentMonth(now = new Date()) {
   return `${now.toISOString().slice(0, 7)}-01`;
 }
 
-/** Creates the user's row on their first write, and refuses one whose account is being deleted. */
+/**
+ * Creates the user's row on their first write, and refuses one whose account is being or was deleted.
+ * It holds the row until the transaction ends, so a delete can't start halfway through a send.
+ */
 export async function requireLiveUser(tx: Tx, userId: string) {
   await tx.orm.public.User.upsert({ create: { id: userId }, update: {} });
+  await tx.execute(tx.raw.sql`SELECT id FROM "User" WHERE id = ${userId}::text FOR SHARE`.affectedCount().build());
   const user = await tx.orm.public.User.where({ id: userId }).select("deletedAt").first();
   if (!user || user.deletedAt) throw new AccountDeleted();
 }
@@ -148,14 +152,15 @@ export async function queueFill(caller: Member, assetId: string): Promise<FillRe
   try {
     return await db.transaction(async (tx): Promise<FillResult> => {
       const ad = await findAd(tx, caller, assetId);
-      if (!ad || !(await chatIsOpen(tx, caller, ad.chatId))) return { ok: false, error: "ad_not_found" };
+      if (!ad) return { ok: false, error: "ad_not_found" };
+      await requireLiveUser(tx, userId);
+      if (!(await lockOpenChat(tx, caller, ad.chatId))) return { ok: false, error: "ad_not_found" };
       const [newest] = currentAttempts(
         await tx.orm.public.Generation.where({ sourceAssetId: ad.id, workspaceId, action: "fill" })
           .select("id", "idempotencyKey", "status")
           .all(),
       );
       if (newest && newest.status !== "failed") return { ok: true, jobId: null };
-      await requireLiveUser(tx, userId);
       const usageMonth = await openMonth(tx, workspaceId);
       const job = await tx.orm.public.Generation.create({
         chatId: ad.chatId,
@@ -198,8 +203,9 @@ export async function queueRetry(caller: Member, failedId: string): Promise<Retr
         .where((job) => job.action.in([...RETRYABLE]))
         .include("message", (message) => message.select("text"))
         .first();
-      if (!failed || !(await chatIsOpen(tx, caller, failed.chatId))) return { ok: false, error: "not_found" };
+      if (!failed) return { ok: false, error: "not_found" };
       await requireLiveUser(tx, userId);
+      if (!(await lockOpenChat(tx, caller, failed.chatId))) return { ok: false, error: "not_found" };
       const usageMonth = await openMonth(tx, workspaceId);
       const job = await tx.orm.public.Generation.create({
         chatId: failed.chatId,

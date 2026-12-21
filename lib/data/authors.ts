@@ -10,7 +10,7 @@ const TIMEOUT_MS = 3_000;
 const MOST = 100;
 
 /** "Ana Ruiz" → "AR", "ana@shop.com" → "A". */
-function initialsOf(name: string): string {
+export function initialsOf(name: string): string {
   const words = name.split("@")[0]!.split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? [words[0]!, words.at(-1)!] : words;
   return letters.map((word) => Array.from(word)[0]!.toUpperCase()).join("");

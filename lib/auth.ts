@@ -6,14 +6,14 @@ import { planOf } from "@/lib/entitlements";
 /**
  * Who is asking, the workspace open in their session (their own account, or the team
  * they switched to), and that workspace's plan. Call it on the first line of every page, async layout part, route handler
- * and server action. With no session it redirects to /sign-in and nothing after it runs
+ * and server action. isAdmin is true for an admin of the open team. With no session it redirects to /sign-in and nothing after it runs
  * (prompts/03-auth.md, prompts/08-teams.md, prompts/11-billing.md).
  */
-export async function requireWorkspace(): Promise<Member> {
+export async function requireWorkspace(): Promise<Member & { isAdmin: boolean }> {
   await connection();
-  const { userId, orgId, has, redirectToSignIn } = await auth();
+  const { userId, orgId, orgRole, has, redirectToSignIn } = await auth();
   if (!userId) return redirectToSignIn();
-  return { userId, workspaceId: orgId ?? userId, plan: planOf({ orgId, has }) };
+  return { userId, workspaceId: orgId ?? userId, plan: planOf({ orgId, has }), isAdmin: orgRole === "org:admin" };
 }
 
 /**

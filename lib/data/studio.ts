@@ -20,7 +20,7 @@ import {
   queueEdit,
   requireLiveUser,
 } from "@/lib/jobs/transitions";
-import { chatIsOpen, historyStart } from "./history";
+import { chatIsOpen, historyStart, lockOpenChat } from "./history";
 import { adPictures, imageUrl } from "./images";
 import type {
   Ad,
@@ -83,17 +83,23 @@ const ACTION_NAMES: Record<Exclude<AdAction, "generate">, string> = {
 /** For messages saved before ads could be made (prompts/05-uploads.md). */
 const SAVED_REPLY = "Your photo and prompt are saved. Send a prompt to make ads.";
 
+/** A chat can be deleted by the person who started it, or by an admin of its team. */
+export function mayDelete(caller: Caller & { isAdmin?: boolean }, authorId: string): boolean {
+  return authorId === caller.userId || caller.isAdmin === true;
+}
+
 /**
  * The open workspace's chats that its plan shows, most recently active first. The thumbnail is the
- * chat's first upload. hidden is how many older ones there are.
+ * chat's first upload. hidden is how many older ones there are. A chat whose delete didn't finish is
+ * still listed, so it can be tried again.
  */
-export async function listChats(caller: Member): Promise<{ chats: ChatSummary[]; hidden: number }> {
+export async function listChats(caller: Member & { isAdmin?: boolean }): Promise<{ chats: ChatSummary[]; hidden: number }> {
   const { workspaceId } = caller;
   const start = historyStart(caller);
   const all = db.orm.public.Chat.where({ workspaceId });
   const hidden = start ? (await all.where((c) => c.updatedAt.lt(start)).select("id").all()).length : 0;
   const chats = await (start ? all.where((c) => c.updatedAt.gte(start)) : all)
-    .select("id", "title", "updatedAt")
+    .select("id", "title", "updatedAt", "userId", "deletedAt")
     .include("assets", (assets) =>
       assets
         .where({ kind: "upload" })
@@ -111,6 +117,8 @@ export async function listChats(caller: Member): Promise<{ chats: ChatSummary[];
       title: chat.title,
       thumbnailUrl: chat.assets[0] ? imageUrl(chat.assets[0].publicId, "thumb") : null,
       updatedAt: chat.updatedAt,
+      canDelete: mayDelete(caller, chat.userId),
+      deleting: chat.deletedAt !== null,
     })),
   };
 }
@@ -122,7 +130,7 @@ export async function listChats(caller: Member): Promise<{ chats: ChatSummary[];
 export async function getChat(caller: Member, chatId: string): Promise<Chat | "older" | null> {
   if (!RowId.safeParse(chatId).success) return null;
 
-  const chat = await db.orm.public.Chat.where({ id: chatId, workspaceId: caller.workspaceId })
+  const chat = await db.orm.public.Chat.where({ id: chatId, workspaceId: caller.workspaceId, deletedAt: null })
     .include("assets", (assets) =>
       assets
         .where({ kind: "upload" })
@@ -305,12 +313,13 @@ export async function sendInChat(caller: Member, chatId: string, input: SendInpu
   if (input.concepts > PLANS[caller.plan].variations) return { ok: false, error: "too_many_concepts" };
   return saveOnce(caller, input.idempotencyKey, async (tx) => {
     if (!(await chatIsOpen(tx, caller, chatId))) return { ok: false, error: "not_found" };
+    await requireLiveUser(tx, userId);
+    if (!(await lockOpenChat(tx, caller, chatId))) return { ok: false, error: "not_found" };
     const photo = await tx.orm.public.Asset.where({ chatId, workspaceId, kind: "upload" })
       .select("id")
       .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
       .first();
     if (!photo) return { ok: false, error: "not_found" };
-    await requireLiveUser(tx, userId);
     const message = await tx.orm.public.Message.create({
       chatId,
       userId,
@@ -340,9 +349,10 @@ export async function editInChat(caller: Member, chatId: string, input: EditInpu
 
   return saveOnce(caller, idempotencyKey, async (tx) => {
     if (!(await chatIsOpen(tx, caller, chatId))) return { ok: false, error: "ad_not_found" };
+    await requireLiveUser(tx, userId);
+    if (!(await lockOpenChat(tx, caller, chatId))) return { ok: false, error: "ad_not_found" };
     const source = await findAd(tx, caller, sourceAssetId);
     if (source?.chatId !== chatId) return { ok: false, error: "ad_not_found" };
-    await requireLiveUser(tx, userId);
     const message = await tx.orm.public.Message.create({
       chatId,
       userId,
@@ -383,6 +393,7 @@ export async function getAdStates(caller: Caller, messageId: string) {
 /** The stored image of one ad, to try a headline on. Null when unknown, not an ad or in another workspace. */
 export async function getAdImage(caller: Caller, assetId: string): Promise<{ publicId: string } | null> {
   const ad = RowId.safeParse(assetId).success ? await findAd(db, caller, assetId) : null;
+  if (ad && !(await db.orm.public.Chat.where({ id: ad.chatId, deletedAt: null }).select("id").first())) return null;
   return ad && { publicId: ad.publicId };
 }
 
