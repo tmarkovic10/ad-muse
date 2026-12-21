@@ -1,7 +1,7 @@
 "use client";
 
 import { Crop, Download, Pencil } from "lucide-react";
-import type { Ad, Asset, Generation } from "@/lib/data/types";
+import type { Ad, AspectRatio, Generation } from "@/lib/data/types";
 import { Barcode } from "@/components/ui/barcode";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
@@ -9,7 +9,10 @@ import { cx } from "@/components/ui/cx";
 import { ImageTile } from "@/components/ui/image-tile";
 import { Logo } from "@/components/ui/logo";
 import { AdTile } from "./ad-tile";
-import type { AspectRatio } from "./form-state";
+import { ExtendForm } from "./extend-form";
+import type { PromptAction } from "./form-state";
+import { HeadlineForm } from "./headline-form";
+
 import { StudioPanel } from "./studio-panel";
 import { VersionRow } from "./version-row";
 
@@ -28,7 +31,8 @@ const RATIOS = [
 type PreviewPanelProps = {
   /** The generation whose ads are shown. Null shows the empty state: logo and a short note, no buttons. */
   generation: Generation | null;
-  selected: Asset | null;
+  /** The finished ad or version to show. */
+  selected: Ad | null;
   /** The selected ad's original and all its edits. The row shows once there is an edit. */
   versions?: Ad[];
   onSelect?: (assetId: string) => void;
@@ -37,12 +41,16 @@ type PreviewPanelProps = {
   resizeOpen: boolean;
   onResizeOpenChange?: (open: boolean) => void;
   onEdit?: () => void;
+  /** Saves the headline drawn on the ad. */
+  setHeadline?: PromptAction;
+  /** Starts the ad's paid 16:9 version. */
+  extendAd?: PromptAction;
   className?: string;
 };
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4.5" } as const;
 
-/** The selected ad large, its siblings, and Edit, Resize and Download. */
+/** The selected ad large, its siblings, its headline, and Edit, Resize and Download. */
 export function PreviewPanel({
   generation,
   selected,
@@ -53,9 +61,17 @@ export function PreviewPanel({
   resizeOpen,
   onResizeOpenChange,
   onEdit,
+  setHeadline,
+  extendAd,
   className,
 }: PreviewPanelProps) {
-  const ready = selected !== null;
+  const asset = selected?.asset ?? null;
+  const pictures = selected?.pictures ?? null;
+  const ready = asset !== null && pictures !== null;
+  // What the preview shows and Download saves. Null only for a 16:9 that isn't made yet.
+  const picture = pictures?.[ratio] ?? null;
+  const extending = ready && !picture && (selected?.fill?.status === "queued" || selected?.fill?.status === "running");
+  const canExtend = ready && !picture && !extending;
 
   if (!generation) {
     return (
@@ -69,13 +85,25 @@ export function PreviewPanel({
     );
   }
 
-  const stage = ready ? (
-    <div className={cx("w-full overflow-hidden rounded-lg transition-[aspect-ratio] duration-300", ratioBox[ratio])}>
-      <ImageTile src={selected.url} alt={selected.alt} sizes="(min-width: 1024px) 480px, 100vw" className="size-full" />
-    </div>
-  ) : (
-    <AdTile status={generation.status} size="large" className={cx("w-full", ratioBox["4:5"])} />
-  );
+  let stage;
+  if (ready && picture) {
+    stage = (
+      <div className={cx("w-full overflow-hidden rounded-lg transition-[aspect-ratio] duration-300", ratioBox[ratio])}>
+        <ImageTile src={picture.previewUrl} alt={asset.alt} sizes="(min-width: 1024px) 480px, 100vw" className="size-full" />
+      </div>
+    );
+  } else if (extending) {
+    stage = <AdTile status={selected?.fill?.status ?? "running"} size="large" className={cx("w-full", ratioBox["16:9"])} />;
+  } else if (ready) {
+    // Not extended yet: the whole ad, with the space the fill would draw on both sides.
+    stage = (
+      <div className={cx("flex w-full justify-center overflow-hidden rounded-lg border border-dashed border-line bg-sand", ratioBox["16:9"])}>
+        <ImageTile src={pictures["4:5"]?.previewUrl ?? asset.url} alt={asset.alt} sizes="240px" className="aspect-[4/5] h-full rounded-none" />
+      </div>
+    );
+  } else {
+    stage = <AdTile status={generation.status} size="large" className={cx("w-full", ratioBox["4:5"])} />;
+  }
 
   return (
     <StudioPanel aria-label="Preview" className={cx("lg:h-full", className)}>
@@ -90,13 +118,13 @@ export function PreviewPanel({
             aria-label="Variations"
             className={cx("grid gap-3 xl:pr-5", generation.ads.length > 3 ? "grid-cols-4" : "grid-cols-3")}
           >
-            {generation.ads.map(({ status, asset }, i) => (
+            {generation.ads.map(({ status, asset: ad }, i) => (
               <li key={i} className="min-w-0">
                 <AdTile
                   status={status}
-                  asset={asset ?? undefined}
-                  selected={asset !== null && asset.id === selected?.id}
-                  onSelect={asset && onSelect ? () => onSelect(asset.id) : undefined}
+                  asset={ad ?? undefined}
+                  selected={ad !== null && ad.id === asset?.id}
+                  onSelect={ad && onSelect ? () => onSelect(ad.id) : undefined}
                   className="aspect-[6/5] w-full"
                   sizes="(min-width: 1024px) 140px, 30vw"
                 />
@@ -106,10 +134,14 @@ export function PreviewPanel({
         ) : null}
 
         {versions.length > 1 ? (
-          <VersionRow versions={versions} selectedAssetId={selected?.id} onSelect={onSelect} />
+          <VersionRow versions={versions} selectedAssetId={asset?.id} onSelect={onSelect} />
         ) : null}
 
-        {resizeOpen && ready ? (
+        {ready && setHeadline ? (
+          <HeadlineForm key={asset.id} assetId={asset.id} headline={selected?.headline ?? null} action={setHeadline} />
+        ) : null}
+
+        {(resizeOpen || canExtend) && ready ? (
           <div id="resize-options" className="flex flex-col gap-2">
             <ChipGroup
               label="Aspect ratio"
@@ -117,11 +149,17 @@ export function PreviewPanel({
               value={ratio}
               onValueChange={(value) => onRatioChange?.(value as AspectRatio)}
             />
-            <p className="text-xs text-ink-muted">
-              {ratio === "16:9"
-                ? "16:9 extends the image with AI · 1 generation, once per ad."
-                : "Crops are free. Download keeps this shape."}
-            </p>
+            {canExtend && extendAd ? (
+              <ExtendForm key={asset.id} assetId={asset.id} error={selected?.fill?.error ?? null} action={extendAd} />
+            ) : (
+              <p className="text-xs text-ink-muted">
+                {extending
+                  ? "Extending your ad to 16:9. You can keep working."
+                  : ratio === "16:9"
+                    ? "Extended once and saved. Download keeps this shape."
+                    : "Crops are free. Download keeps this shape."}
+              </p>
+            )}
           </div>
         ) : null}
 
@@ -139,11 +177,10 @@ export function PreviewPanel({
         >
           Resize
         </Button>
-        {ready ? (
+        {picture ? (
+          // Cloudinary answers with the file and its name, so the page stays open.
           <a
-            href={selected.url}
-            target="_blank"
-            rel="noreferrer"
+            href={picture.downloadUrl}
             download
             className={buttonClasses({ variant: "action", className: "max-sm:flex-1" })}
           >

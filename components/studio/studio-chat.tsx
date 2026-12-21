@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import type { Chat, Generation } from "@/lib/data/types";
+import type { AspectRatio, Chat, Generation } from "@/lib/data/types";
 import { ImageTile } from "@/components/ui/image-tile";
 import { Pill } from "@/components/ui/pill";
 import { Composer, type ComposerHandle } from "./composer";
 import { formatClock } from "./format";
-import type { AspectRatio, PromptAction, PromptMode, SelectAction } from "./form-state";
+import type { PromptAction, PromptMode, SelectAction } from "./form-state";
 import { MessageBubble } from "./message-bubble";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
@@ -20,6 +20,8 @@ type StudioChatProps = {
   retry: PromptAction;
   /** Saves the ad or version the user picked. */
   selectAd: SelectAction;
+  setHeadline: PromptAction;
+  extendAd: PromptAction;
 };
 
 function latestGeneration(chat: Chat): Generation | null {
@@ -27,7 +29,7 @@ function latestGeneration(chat: Chat): Generation | null {
 }
 
 /** A chat: the conversation with its variations, and the preview. */
-export function StudioChat({ chat, action, retry, selectAd }: StudioChatProps) {
+export function StudioChat({ chat, action, retry, selectAd, setHeadline, extendAd }: StudioChatProps) {
   const latest = latestGeneration(chat);
   const generations = chat.messages.flatMap((m) => (m.generation ? [m.generation] : []));
   useLiveAds(generations);
@@ -129,7 +131,7 @@ export function StudioChat({ chat, action, retry, selectAd }: StudioChatProps) {
 
       <PreviewPanel
         generation={previewGeneration}
-        selected={selected}
+        selected={selectedAd}
         versions={versions}
         onSelect={select}
         ratio={ratio}
@@ -137,6 +139,8 @@ export function StudioChat({ chat, action, retry, selectAd }: StudioChatProps) {
         resizeOpen={resizeOpen}
         onResizeOpenChange={setResizeOpen}
         onEdit={startEdit}
+        setHeadline={setHeadline}
+        extendAd={extendAd}
         className="max-md:order-first"
       />
     </div>

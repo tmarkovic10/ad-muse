@@ -4,6 +4,8 @@ import { AdTile } from "@/components/studio/ad-tile";
 import { ChatListItem } from "@/components/studio/chat-list-item";
 import type { PromptFormState } from "@/components/studio/form-state";
 import { ChatSidebar } from "@/components/studio/chat-sidebar";
+import { ExtendForm } from "@/components/studio/extend-form";
+import { HeadlineForm } from "@/components/studio/headline-form";
 import { MessageBubble } from "@/components/studio/message-bubble";
 import { VariationGrid } from "@/components/studio/variation-grid";
 import { VersionRow } from "@/components/studio/version-row";
@@ -18,7 +20,7 @@ const perfume: Asset = {
   height: 1402,
 };
 
-const generated = { action: "generate", originalId: perfume.id, originalName: "Ad 1" } as const;
+const generated = { action: "generate", headline: null, pictures: null, fill: null, originalId: perfume.id, originalName: "Ad 1" } as const;
 
 const statuses = [
   { status: "queued", label: "waiting" },
@@ -45,7 +47,7 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** Does nothing, so Retry can show here. */
+/** Does nothing, so the forms can show here. */
 async function idle(): Promise<PromptFormState> {
   "use server";
   return { status: "idle" };
@@ -100,6 +102,31 @@ export function StudioDemos() {
             { id: "demo-v3", status: "running", asset: null, error: null, ...generated, action: "remove" },
           ]}
         />
+      </Row>
+
+      <Row name="Headline">
+        <Cell label="empty">
+          <div className="w-80 max-w-full">
+            <HeadlineForm assetId={perfume.id} headline={null} action={idle} />
+          </div>
+        </Cell>
+        <Cell label="saved">
+          <div className="w-80 max-w-full">
+            <HeadlineForm assetId={perfume.id} headline="Glow, bottled" action={idle} />
+          </div>
+        </Cell>
+      </Row>
+
+      <Row name="16:9">
+        <Cell label="not made yet">
+          <ExtendForm assetId={perfume.id} error={null} action={idle} />
+        </Cell>
+        <Cell label="being made">
+          <AdTile status="running" size="large" className="aspect-video w-64" />
+        </Cell>
+        <Cell label="failed">
+          <ExtendForm assetId={perfume.id} error="This one took too long. Try again." action={idle} />
+        </Cell>
       </Row>
 
       <Row name="Chat row">
