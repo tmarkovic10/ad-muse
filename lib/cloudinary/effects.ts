@@ -7,7 +7,6 @@ import { cloudinaryClient } from "./config";
 import { claimResult, resultPublicId, toResult, type RefusalReason, type StoredResult } from "./generation";
 import { withTimeout } from "./timeout";
 
-const REQUEST_TIMEOUT_MS = 30_000;
 const STORE_TIMEOUT_MS = 30_000;
 
 export type EffectState =
@@ -36,10 +35,10 @@ export function effectUrl(publicId: string, effect: string): string {
 }
 
 /** Asks Cloudinary to make the effect, or finds out how far it is. */
-export async function requestEffect(url: string): Promise<EffectState> {
+export async function requestEffect(url: string, ms = 30_000): Promise<EffectState> {
   let response: Response;
   try {
-    response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(ms) });
     // Only the answer matters here. Cloudinary copies the image itself in storeEffect.
     await response.body?.cancel();
   } catch (error) {

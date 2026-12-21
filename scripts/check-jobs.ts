@@ -1,5 +1,6 @@
 // npm run check:jobs
-// Proves ad jobs hold up under races, repeats, other users and crashes (prompts/06-first-real-ads.md).
+// Proves ad jobs and edits hold up under races, repeats, other users and crashes
+// (prompts/06-first-real-ads.md, prompts/07-edit-ads.md).
 // It makes no AI images: finished images are small stand-ins it uploads itself. It writes real rows
 // for two throwaway users, then deletes exactly those rows and files.
 
@@ -7,7 +8,10 @@ import "dotenv/config";
 import { randomBytes, randomUUID } from "node:crypto";
 import { cloudinaryClient } from "../lib/cloudinary/config";
 import { claimResult, generationCredits, resultPublicId, type StoredResult } from "../lib/cloudinary/generation";
-import { createChatWithPhoto, getAdStates, getChat, getUsage, sendInChat } from "../lib/data/studio";
+import { storeEffect } from "../lib/cloudinary/effects";
+import { signedImageUrl } from "../lib/cloudinary/urls";
+import { createChatWithPhoto, editInChat, getAdStates, getChat, getUsage, selectAsset, sendInChat } from "../lib/data/studio";
+import type { EditInput } from "../lib/data/types";
 import { recover, runJob } from "../lib/jobs/run";
 import { claim, complete, fail, queueRetry } from "../lib/jobs/transitions";
 import { db } from "../prisma/db";
@@ -59,25 +63,44 @@ async function retry(failedId: string) {
   return result.jobId;
 }
 
+/** Asks for one edit and returns its waiting job. */
+async function edit(chatId: string, sourceAssetId: string, input: Partial<EditInput> = {}) {
+  const sent = await editInChat(A, chatId, { action: "edit", prompt: "Darker", idempotencyKey: randomUUID(), sourceAssetId, ...input });
+  if (!sent.ok || !sent.jobIds[0]) throw new Error("The edit wasn't queued.");
+  jobs.add(sent.jobIds[0]);
+  return sent.jobIds[0];
+}
+
+/** Finishes a waiting job with a pretend image, and returns that image's row. */
+async function finish(jobId: string) {
+  await claim(A, jobId);
+  await complete(A, jobId, fakeResult(jobId));
+  return db.orm.public.Asset.where({ generationId: jobId }).firstOrThrow();
+}
+
 /** Makes a job look like its server stopped long ago. */
 const age = (id: string) =>
   db.orm.public.Generation.where({ id }).updateAll({ startedAt: new Date(Date.now() - 10 * 60_000) });
 
-async function checks() {
-  const credits = await generationCredits();
-
-  console.log("\nSending");
+/** A new chat for A, with a photo that only exists in the database. */
+async function newChat(name: string) {
   const photo = {
-    publicId: `check-jobs/${run}`,
-    cloudinaryAssetId: `check-jobs-${run}`,
+    publicId: `check-jobs/${run}-${name}`,
+    cloudinaryAssetId: `check-jobs-${run}-${name}`,
     width: 10,
     height: 10,
     bytes: 100,
     format: "png" as const,
   };
-  const first = await createChatWithPhoto(A, photo, { prompt: "Check jobs", idempotencyKey: randomUUID() });
-  if (!first.ok) throw new Error(first.error);
-  first.jobIds.forEach((id) => jobs.add(id));
+  const chat = await createChatWithPhoto(A, photo, { prompt: "Check jobs", idempotencyKey: randomUUID() });
+  if (!chat.ok) throw new Error(chat.error);
+  chat.jobIds.forEach((id) => jobs.add(id));
+  return chat;
+}
+
+async function adChecks() {
+  console.log("\nSending");
+  const first = await newChat("1");
   const { chatId } = first;
   const chat = await getChat(A, chatId);
   const ads = chat?.messages.at(-1)?.generation?.ads ?? [];
@@ -172,6 +195,87 @@ async function checks() {
   report(!intrude.ok && intrude.error === "not_found", "B can't send in A's chat");
   report(!(await claim(B, missing)) && !(await fail(B, s1, "x")), "B can't move A's jobs");
   report((await db.orm.public.User.where({ id: B }).first()) === null, "and no rows were made for B");
+}
+
+async function versionChecks() {
+  console.log("\nVersions");
+  const { chatId } = await newChat("3");
+  const selection = async () => (await getChat(A, chatId))?.selectedAssetId;
+  const [baseJob] = await send(chatId);
+  const base = await finish(baseJob);
+  const b = await finish(await edit(chatId, base.id));
+  report((await selection()) === b.id, "a finished edit is selected");
+  report((await selectAsset(A, chatId, base.id)) && (await selection()) === base.id, "going back selects the original, and it is saved");
+  const c = await finish(await edit(chatId, base.id, { action: "background", prompt: "" }));
+  const d = await finish(await edit(chatId, c.id, { action: "remove", prompt: "the cup" }));
+  report(b.parentId === base.id && c.parentId === base.id && d.parentId === c.id, "each version is linked to the one it came from, and one ad can have two");
+  const baseNow = await db.orm.public.Asset.where({ id: base.id }).firstOrThrow();
+  report(JSON.stringify(baseNow) === JSON.stringify(base), "the original's row never changed");
+  const family = (await getChat(A, chatId))?.messages.flatMap((m) => m.generation?.ads ?? []).filter((ad) => ad.originalId === base.id);
+  report(family?.map((ad) => ad.asset?.id).join() === [base.id, b.id, c.id, d.id].join(), "the versions of one ad are found together, oldest first", family?.length);
+
+  const e = await edit(chatId, base.id);
+  report((await selection()) === base.id, "the source stays selected while its edit runs");
+  await selectAsset(A, chatId, c.id);
+  await finish(e);
+  report((await selection()) === c.id, "picking another version during an edit keeps the pick");
+  const twins = [await edit(chatId, base.id), await edit(chatId, base.id)];
+  await Promise.all(twins.map((id) => claim(A, id)));
+  const both = await Promise.all(twins.map((id) => complete(A, id, fakeResult(id))));
+  const twinIds = (await db.orm.public.Asset.where((a) => a.generationId.in(twins)).all()).map((a) => a.id);
+  report(both.every(Boolean) && twinIds.includes((await selection()) ?? ""), "two edits finishing together both stay, and one is selected");
+
+  const editKey = randomUUID();
+  const editSends = await five(() => editInChat(A, chatId, { action: "background", prompt: "a beach", sourceAssetId: base.id, idempotencyKey: editKey }));
+  const editJobs = editSends.flatMap((s) => (s.ok ? s.jobIds : []));
+  editJobs.forEach((id) => jobs.add(id));
+  report(editSends.every((s) => s.ok) && editJobs.length === 1, "five sends of one edit make one job", editJobs.length);
+
+  const [scene] = editJobs as [string];
+  await runJob(A, scene);
+  const sceneNow = await status(scene);
+  report(sceneNow.status === "failed" && (await selection()) === base.id, "a refused edit fails with a reason and keeps the source selected", sceneNow.error);
+  const [failedRow, retryRow] = [scene, await retry(scene)].map((id) => db.orm.public.Generation.where({ id }).firstOrThrow());
+  const [was, now] = [await failedRow!, await retryRow!];
+  report(was.prompt === now.prompt && was.action === now.action && was.sourceAssetId === now.sourceAssetId, "a retry asks for exactly the same edit", now.prompt);
+
+  const lostEdit = await edit(chatId, base.id, { action: "remove", prompt: "the cup" });
+  await claim(A, lostEdit);
+  const image = randomUUID();
+  jobs.add(image);
+  await standIn(image);
+  await claimResult(image);
+  // A plain signed URL of a stand-in takes the effect's place, so no AI runs.
+  await storeEffect(signedImageUrl(resultPublicId(image), "full"), lostEdit);
+  await storeEffect(signedImageUrl(resultPublicId(image), "full"), lostEdit);
+  await age(lostEdit);
+  await recover(A, lostEdit);
+  report((await db.orm.public.Asset.where({ generationId: lostEdit }).first())?.parentId === base.id, "storing an effect twice keeps one image, and a crash after it is completed");
+
+  const nothing = await editInChat(A, chatId, { action: "remove", prompt: " ,; ", sourceAssetId: base.id, idempotencyKey: randomUUID() });
+  report(!nothing.ok && nothing.error === "nothing_to_remove", "removing nothing is refused");
+  const uploadId = (await db.orm.public.Asset.where({ userId: A, kind: "upload" }).firstOrThrow()).id;
+  const other = await newChat("2");
+  const count = async () => (await db.orm.public.Message.where({ userId: A }).all()).length;
+  const before = await count();
+  const attempt = (user: string, chat: string, source: string) =>
+    editInChat(user, chat, { action: "edit", prompt: "x", sourceAssetId: source, idempotencyKey: randomUUID() });
+  const refusals = await Promise.all([attempt(A, chatId, uploadId), attempt(A, other.chatId, base.id), attempt(B, chatId, base.id), attempt(A, chatId, randomUUID())]);
+  report(refusals.every((x) => !x.ok && x.error === "ad_not_found") && (await count()) === before, "a photo, another chat's ad, another user's ad and an unknown id are all refused the same way, and nothing is saved");
+  const picks = await Promise.all([selectAsset(A, chatId, uploadId), selectAsset(A, other.chatId, base.id), selectAsset(B, chatId, base.id), selectAsset(A, chatId, "x")]);
+  report(!picks.some(Boolean), "and none of them can be selected");
+  report(!(await queueRetry(B, scene)).ok, "B can't retry A's edit");
+}
+
+const PARTS = { ads: adChecks, versions: versionChecks };
+
+/** Runs every part, or only the one named: npm run check:jobs -- versions. Two runs can't meet each other's rows. */
+async function checks() {
+  const only = process.argv[2];
+  const chosen = Object.entries(PARTS).filter(([name]) => !only || name === only);
+  if (chosen.length === 0) throw new Error(`No such part. Use ${Object.keys(PARTS).join(" or ")}.`);
+  const credits = await generationCredits();
+  for (const [, part] of chosen) await part();
 
   console.log("\nNothing is charged");
   report((await getUsage(A)).used === 0, "the month's used count is still 0");

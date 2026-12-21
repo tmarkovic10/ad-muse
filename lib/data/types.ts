@@ -12,6 +12,8 @@ export type Asset = {
   height: number;
 };
 
+export type AdAction = "generate" | "edit" | "background" | "remove";
+
 /** One ad a message asked for, in its own state. */
 export type Ad = {
   /** Its newest job. A retry gives the ad a new id in the same place. */
@@ -21,6 +23,11 @@ export type Ad = {
   asset: Asset | null;
   /** Why it failed, in words for the user. */
   error: string | null;
+  action: AdAction;
+  /** The ad this one and all its versions come from. Itself for a generated ad, null until that is made. */
+  originalId: string | null;
+  /** The original's name, for example "Ad 2". Null until it is made. */
+  originalName: string | null;
 };
 
 export type Generation = {
@@ -35,6 +42,8 @@ export type Message = {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** What an edit was asked of, for example "Background · Ad 2". */
+  label: string | null;
   createdAt: Date;
   /** The product photo sent with this message. */
   photo: Asset | null;
@@ -68,6 +77,15 @@ export type Usage = {
   maxVariations: number;
 };
 
+export type EditInput = {
+  action: "edit" | "background" | "remove";
+  /** The version to start from. */
+  sourceAssetId: string;
+  /** Empty only for a background. */
+  prompt: string;
+  idempotencyKey: string;
+};
+
 export type SendInput = {
   prompt: string;
   /** One per draft, made by the browser. A repeat returns what it already saved. */
@@ -77,4 +95,4 @@ export type SendInput = {
 /** jobIds are the ads to start now. Empty when this was a repeat. */
 export type SendResult =
   | { ok: true; chatId: string; jobIds: string[] }
-  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" };
+  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" | "ad_not_found" | "nothing_to_remove" };

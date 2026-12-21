@@ -10,12 +10,15 @@ import {
   type RefusalReason,
   type StoredResult,
 } from "@/lib/cloudinary/generation";
+import { effectUrl, requestEffect, storeEffect } from "@/lib/cloudinary/effects";
 import { db } from "@/prisma/db";
 import { claim, complete, fail, retriedId, saveTask } from "./transitions";
 
 /** Give up this long after the job started. */
 const DEADLINE_MS = 90_000;
 const CHECK_EVERY_MS = 2_000;
+const ASK_EFFECT_EVERY_MS = 3_000;
+const EFFECT_TIMEOUT_MS = 30_000;
 /** Looking by address uses the Admin API, which has an hourly limit, so do it less often. */
 const LOOK_EVERY_MS = 5_000;
 /** Looks for the image of a finished task before calling it missing. */
@@ -24,10 +27,12 @@ const LOOKS_WHEN_DONE = 3;
 const STALE_MS = 120_000;
 
 /** Shown to the user, so plain words. The details are in the server log. */
-const REASONS: Record<RefusalReason | "timeout" | "unreachable" | "stopped", string> = {
+const REASONS: Record<RefusalReason | "source" | "timeout" | "unreachable" | "stopped", string> = {
   content: "The content check refused this prompt. Reword it and send it again.",
   quota: "AdMuse is out of image credits for now. Try again later.",
   photo: "The product photo couldn't be read. Start a new chat with the photo.",
+  source: "This version couldn't be read. Pick another version and try again.",
+  missing: "Couldn't find that in the ad. Describe it another way.",
   busy: "Too many ads are being made right now. Try again in a minute.",
   other: "The image model couldn't make this one. Try again.",
   timeout: "This one took too long. Try again.",
@@ -41,8 +46,16 @@ type Attempt = { id: string; providerTaskId: string | null };
 
 async function loadJob(userId: string, jobId: string) {
   return db.orm.public.Generation.where({ id: jobId, userId })
-    .select("id", "idempotencyKey", "prompt")
-    .include("sourceAsset", (asset) => asset.select("cloudinaryAssetId"))
+    .select("id", "chatId", "action", "idempotencyKey", "prompt")
+    .include("sourceAsset", (asset) => asset.select("publicId", "cloudinaryAssetId"))
+    .firstOrThrow();
+}
+
+/** The chat's product photo: its first upload. */
+async function productPhoto(userId: string, chatId: string) {
+  return db.orm.public.Asset.where({ chatId, userId, kind: "upload" })
+    .select("cloudinaryAssetId")
+    .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
     .firstOrThrow();
 }
 
@@ -98,6 +111,31 @@ async function waitForImage(from: string, to: string, taskId: string | null, dea
   return { failed: "timeout" };
 }
 
+/**
+ * Makes a Background or Remove effect and keeps the result at the job's address. The same URL always
+ * gives the same stored image, so asking again, here or in a retry, doesn't make a new one.
+ */
+async function makeEffect(jobId: string, sourcePublicId: string, effect: string, deadline: number): Promise<Outcome> {
+  const url = effectUrl(sourcePublicId, effect);
+  let made = false;
+  while (Date.now() < deadline) {
+    if (!made) {
+      const answer = await requestEffect(url, Math.min(EFFECT_TIMEOUT_MS, deadline - Date.now()));
+      if (answer.state === "refused") return { failed: answer.reason === "photo" ? "source" : answer.reason };
+      made = answer.state === "ready";
+    }
+    if (made) {
+      try {
+        return { image: await storeEffect(url, jobId) };
+      } catch (error) {
+        console.error("Cloudinary: couldn't store an effect:", error instanceof Error ? error.message : "unknown error");
+      }
+    }
+    await sleep(ASK_EFFECT_EVERY_MS);
+  }
+  return { failed: "timeout" };
+}
+
 async function makeAd(userId: string, jobId: string): Promise<Outcome> {
   const deadline = Date.now() + DEADLINE_MS;
   const job = await loadJob(userId, jobId);
@@ -123,8 +161,18 @@ async function makeAd(userId: string, jobId: string): Promise<Outcome> {
   }
 
   if (!job.prompt || !job.sourceAsset) return { failed: "other" };
-  const started = await startGeneration(jobId, job.sourceAsset.cloudinaryAssetId, imageRequest(job.prompt));
-  if (started.state === "refused") return { failed: started.reason };
+  const { action, sourceAsset } = job;
+  if (action === "background" || action === "remove") {
+    return makeEffect(jobId, sourceAsset.publicId, job.prompt, deadline);
+  }
+
+  // An edit starts from the ad, with the product photo beside it as the reference for the product.
+  const images = [sourceAsset.cloudinaryAssetId];
+  if (action === "edit") images.push((await productPhoto(userId, job.chatId)).cloudinaryAssetId);
+  const started = await startGeneration(jobId, images, imageRequest(job.prompt));
+  if (started.state === "refused") {
+    return { failed: started.reason === "photo" && action === "edit" ? "source" : started.reason };
+  }
   if (started.state === "unknown") return waitForImage(jobId, jobId, null, deadline);
   await saveTask(userId, jobId, started.taskId);
   return waitForImage(jobId, jobId, started.taskId, deadline);

@@ -2,8 +2,10 @@
 // move is a compare and set: 0 rows changed means someone else did it (invariant 4).
 // Nothing here calls the network (invariant 5), and nothing is charged until billing is built.
 
+import { EDIT_COST, type EditAction } from "@/lib/actions/edit";
 import { AD_COST, adPrompts } from "@/lib/actions/generate";
 import type { StoredResult } from "@/lib/cloudinary/generation";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -87,6 +89,29 @@ export async function queueAds(
   return ids;
 }
 
+/** Queues one edit of one ad, inside the transaction that saves its message. Returns the job id. */
+export async function queueEdit(
+  tx: Tx,
+  message: { id: string; chatId: string; userId: string; idempotencyKey: string },
+  edit: { action: EditAction; sourceAssetId: string; prompt: string; direction: string | null },
+): Promise<string> {
+  const usageMonth = await openMonth(tx, message.userId);
+  const job = await tx.orm.public.Generation.create({
+    chatId: message.chatId,
+    userId: message.userId,
+    messageId: message.id,
+    ...edit,
+    status: "queued",
+    cost: EDIT_COST,
+    usageMonth,
+    idempotencyKey: `${message.idempotencyKey}:1`,
+  });
+  return job.id;
+}
+
+/** The jobs a message asked for. A fill or an upscale has no message to show a retry in. */
+const RETRYABLE = ["generate", "edit", "background", "remove"] as const;
+
 export type RetryResult = { ok: true; jobId: string | null } | { ok: false; error: "not_found" | "account_deleted" };
 
 /**
@@ -96,7 +121,8 @@ export type RetryResult = { ok: true; jobId: string | null } | { ok: false; erro
 export async function queueRetry(userId: string, failedId: string): Promise<RetryResult> {
   try {
     return await db.transaction(async (tx): Promise<RetryResult> => {
-      const failed = await tx.orm.public.Generation.where({ id: failedId, userId, status: "failed", action: "generate" })
+      const failed = await tx.orm.public.Generation.where({ id: failedId, userId, status: "failed" })
+        .where((job) => job.action.in([...RETRYABLE]))
         .include("message", (message) => message.select("text"))
         .first();
       if (!failed) return { ok: false, error: "not_found" };
@@ -106,10 +132,10 @@ export async function queueRetry(userId: string, failedId: string): Promise<Retr
         chatId: failed.chatId,
         userId,
         messageId: failed.messageId,
-        action: "generate",
+        action: failed.action,
         sourceAssetId: failed.sourceAssetId,
         status: "queued",
-        cost: AD_COST,
+        cost: failed.cost,
         usageMonth,
         idempotencyKey: retryKey(failed.id),
         // Sample rows have no saved prompt, so build it from their message.
@@ -143,7 +169,10 @@ export async function saveTask(userId: string, jobId: string, providerTaskId: st
   await db.orm.public.Generation.where({ id: jobId, userId, status: "running" }).updateAll({ providerTaskId });
 }
 
-/** running → succeeded, with its image row, and selects it when the chat has nothing selected. */
+/**
+ * running → succeeded, with its image row. It is selected only if the chat still shows the image
+ * it was made from, or nothing. A pick the user made meanwhile stays.
+ */
 export async function complete(userId: string, jobId: string, result: StoredResult): Promise<boolean> {
   return db.transaction(async (tx) => {
     const changed = await tx.orm.public.Generation.where({ id: jobId, userId, status: "running" }).updateAndCount({
@@ -161,7 +190,7 @@ export async function complete(userId: string, jobId: string, result: StoredResu
       ...result,
     });
     await tx.orm.public.Chat.where({ id: job.chatId, userId })
-      .where((chat) => chat.selectedAssetId.isNull())
+      .where((chat) => or(chat.selectedAssetId.isNull(), chat.selectedAssetId.eq(job.sourceAssetId)))
       .updateAll({ selectedAssetId: asset.id });
     return true;
   });

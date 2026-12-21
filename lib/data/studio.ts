@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { db } from "@/prisma/db";
+import { editInstruction } from "@/lib/actions/edit";
 import { PLANS } from "@/lib/plans";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/uploads";
 import type { ImageSize } from "@/lib/cloudinary/urls";
@@ -13,14 +14,17 @@ import {
   currentMonth,
   isUniqueViolation,
   queueAds,
+  queueEdit,
   requireLiveUser,
 } from "@/lib/jobs/transitions";
 import { imageUrl } from "./images";
 import type {
   Ad,
   Asset,
+  AdAction,
   Chat,
   ChatSummary,
+  EditInput,
   Generation,
   GenerationStatus,
   Message,
@@ -46,7 +50,9 @@ function overallStatus(statuses: GenerationStatus[]): GenerationStatus {
 }
 
 /** The assistant's line, derived from its jobs (docs/data-model.md §1: never stored). */
-function replyText(status: GenerationStatus, ads: Ad[]): string {
+function replyText(status: GenerationStatus, ads: Ad[], action: AdAction): string {
+  if (action !== "generate" && status === "running") return "On it. Making the new version now.";
+  if (action !== "generate" && status === "succeeded") return "Here is the new version.";
   const many = ads.length > 1;
   const done = ads.filter((ad) => ad.status === "succeeded").length;
   switch (status) {
@@ -61,6 +67,12 @@ function replyText(status: GenerationStatus, ads: Ad[]): string {
       return "That didn't work.";
   }
 }
+
+const ACTION_NAMES: Record<Exclude<AdAction, "generate">, string> = {
+  edit: "Edit",
+  background: "Background",
+  remove: "Remove",
+};
 
 /** For messages saved before ads could be made (prompts/05-uploads.md). */
 const SAVED_REPLY = "Your photo and prompt are saved. Send a prompt to make ads.";
@@ -112,12 +124,17 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
   const upload = chat.assets[0];
   const view: Message[] = [];
   let adNumber = 0;
+  // Every finished image so far, and the ad it goes back to. An edit is always newer than its source.
+  const originals = new Map<string, { id: string; name: string }>();
 
   for (const [index, message] of chat.messages.entries()) {
+    const { action } = message;
+    const source = message.sourceAssetId ? (originals.get(message.sourceAssetId) ?? null) : null;
     view.push({
       id: message.id,
       role: "user",
-      text: message.text ?? "",
+      text: message.text ?? (action === "background" ? "Surprise me with a new background." : ""),
+      label: action === "generate" ? null : [ACTION_NAMES[action], source?.name].filter(Boolean).join(" · "),
       createdAt: message.createdAt,
       photo: message.photoAsset ? toAsset(message.photoAsset, `Product photo for ${chat.title}`, "thumb") : null,
       generation: null,
@@ -129,6 +146,7 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
           id: `${message.id}-reply`,
           role: "assistant",
           text: SAVED_REPLY,
+          label: null,
           createdAt: message.createdAt,
           photo: null,
           generation: null,
@@ -138,19 +156,29 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
     }
 
     const ads = currentAttempts(message.generations).map(
-      (job): Ad => ({
-        id: job.id,
-        status: job.status,
-        asset: job.result ? toAsset(job.result, `Ad ${++adNumber} for ${chat.title}`, "full") : null,
-        error: job.error,
-      }),
+      (job): Ad => {
+        const { result } = job;
+        const original = action !== "generate" ? source : result ? { id: result.id, name: `Ad ${++adNumber}` } : null;
+        if (result && original) originals.set(result.id, original);
+        const name = action === "generate" ? original?.name : `${ACTION_NAMES[action]} of ${original?.name ?? "an ad"}`;
+        return {
+          id: job.id,
+          status: job.status,
+          asset: result ? toAsset(result, `${name} for ${chat.title}`, "full") : null,
+          error: job.error,
+          action,
+          originalId: original?.id ?? null,
+          originalName: original?.name ?? null,
+        };
+      },
     );
     const status = overallStatus(ads.map((ad) => ad.status));
     const generation: Generation = { id: message.id, status, ads };
     view.push({
       id: `${message.id}-reply`,
       role: "assistant",
-      text: replyText(status, ads),
+      text: replyText(status, ads, action),
+      label: null,
       createdAt: message.createdAt,
       photo: null,
       generation,
@@ -247,6 +275,50 @@ export async function sendInChat(userId: string, chatId: string, input: SendInpu
     await tx.orm.public.Chat.where({ id: chatId, userId }).updateAll({ selectedAssetId: null, updatedAt: new Date() });
     return { ok: true, chatId, jobIds };
   });
+}
+
+/**
+ * Saves an edit of one ad in the chat with its waiting job. The ad must be a finished one in this
+ * same chat. It stays selected while the new version is made, so complete() can move on from it.
+ */
+export async function editInChat(userId: string, chatId: string, input: EditInput): Promise<SendResult> {
+  const { action, sourceAssetId, idempotencyKey } = input;
+  if (!RowId.safeParse(chatId).success) return { ok: false, error: "not_found" };
+  if (!RowId.safeParse(sourceAssetId).success) return { ok: false, error: "ad_not_found" };
+  const prompt = editInstruction(action, input.prompt);
+  if (!prompt) return { ok: false, error: "nothing_to_remove" };
+
+  return saveOnce(userId, idempotencyKey, async (tx) => {
+    const source = await tx.orm.public.Asset.where({ id: sourceAssetId, chatId, userId, kind: "result" })
+      .select("id")
+      .include("generation", (job) => job.select("direction"))
+      .first();
+    if (!source) return { ok: false, error: "ad_not_found" };
+    await requireLiveUser(tx, userId);
+    const message = await tx.orm.public.Message.create({
+      chatId,
+      userId,
+      action,
+      text: input.prompt || null,
+      sourceAssetId,
+      idempotencyKey,
+    });
+    const direction = source.generation?.direction ?? null;
+    const jobId = await queueEdit(tx, message, { action, sourceAssetId, prompt, direction });
+    await tx.orm.public.Chat.where({ id: chatId, userId }).updateAll({
+      selectedAssetId: sourceAssetId,
+      updatedAt: new Date(),
+    });
+    return { ok: true, chatId, jobIds: [jobId] };
+  });
+}
+
+/** Shows another version. False when the chat or the ad is unknown, another user's or in another chat. */
+export async function selectAsset(userId: string, chatId: string, assetId: string): Promise<boolean> {
+  if (!RowId.safeParse(chatId).success || !RowId.safeParse(assetId).success) return false;
+  const ad = await db.orm.public.Asset.where({ id: assetId, chatId, userId, kind: "result" }).select("id").first();
+  if (!ad) return false;
+  return (await db.orm.public.Chat.where({ id: chatId, userId }).updateAndCount({ selectedAssetId: ad.id })) === 1;
 }
 
 /** The state of one message's ads, for the studio's poll. Null when unknown or another user's. */
