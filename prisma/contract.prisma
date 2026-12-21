@@ -39,19 +39,25 @@ enum GenerationStatus {
   failed    = "failed"
 }
 
+/// workspaceId, on every table below, says whose a row is: the Clerk user id for personal, or the
+/// Clerk organization id for a team. userId says who made it (docs/data-model.md, prompts/08-teams.md).
+
 /// Only the Clerk user id, for foreign keys. Never email, name or plan.
 model User {
   id          String       @id
   createdAt   DateTime     @default(now())
   deletedAt   DateTime?
   chats       Chat[]
-  usageMonths UsageMonth[]
+  messages    Message[]
+  assets      Asset[]
+  generations Generation[]
 }
 
 model Chat {
   id              Uuid         @id @onCreate(uuid(7))
+  workspaceId     String
   userId          String
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Restrict)
   title           String
   selectedAssetId Uuid?
   selectedAsset   Asset?       @relation("ChatSelected", fields: [selectedAssetId, id], references: [id, chatId], onDelete: NoAction)
@@ -61,16 +67,19 @@ model Chat {
   assets          Asset[]      @relation("ChatAssets")
   generations     Generation[]
 
-  @@unique([id, userId])
-  @@index([userId, sort(updatedAt, Desc)])
+  @@unique([id, workspaceId])
+  @@index([workspaceId, sort(updatedAt, Desc)])
+  @@check(expression: sql`left("workspaceId", 4) = 'org_' OR "workspaceId" = "userId"`, name: "Chat_personal_is_own")
   @@check(expression: sql`char_length(title) BETWEEN 1 AND 80`, name: "Chat_title_length")
 }
 
 model Message {
   id             Uuid          @id @onCreate(uuid(7))
   chatId         Uuid
+  workspaceId    String
+  chat           Chat          @relation(fields: [chatId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   userId         String
-  chat           Chat          @relation(fields: [chatId, userId], references: [id, userId], onDelete: Cascade)
+  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   action         MessageAction
   text           String?
   photoAssetId   Uuid?
@@ -81,8 +90,9 @@ model Message {
   createdAt      DateTime      @default(now())
   generations    Generation[]
 
-  @@unique([userId, idempotencyKey])
+  @@unique([workspaceId, idempotencyKey])
   @@index([chatId, createdAt])
+  @@check(expression: sql`left("workspaceId", 4) = 'org_' OR "workspaceId" = "userId"`, name: "Message_personal_is_own")
   @@check(expression: sql`text IS NULL OR char_length(text) BETWEEN 1 AND 500`, name: "Message_text_length")
   @@check(expression: sql`action NOT IN ('generate', 'edit') OR text IS NOT NULL`, name: "Message_text_required")
   @@check(expression: sql`(action = 'generate') = ("sourceAssetId" IS NULL)`, name: "Message_source_matches_action")
@@ -91,8 +101,10 @@ model Message {
 model Asset {
   id                Uuid        @id @onCreate(uuid(7))
   chatId            Uuid
+  workspaceId       String
+  chat              Chat        @relation("ChatAssets", fields: [chatId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   userId            String
-  chat              Chat        @relation("ChatAssets", fields: [chatId, userId], references: [id, userId], onDelete: Cascade)
+  user              User        @relation(fields: [userId], references: [id], onDelete: Restrict)
   kind              AssetKind
   parentId          Uuid?
   parent            Asset?      @relation("AssetEdits", fields: [parentId], references: [id], onDelete: NoAction)
@@ -109,6 +121,7 @@ model Asset {
   createdAt         DateTime    @default(now())
 
   @@unique([id, chatId])
+  @@check(expression: sql`left("workspaceId", 4) = 'org_' OR "workspaceId" = "userId"`, name: "Asset_personal_is_own")
   @@check(expression: sql`width > 0 AND height > 0 AND bytes > 0`, name: "Asset_size_positive")
   @@check(expression: sql`kind = 'result' OR (format IN ('jpg', 'png', 'webp') AND bytes <= 10485760)`, name: "Asset_upload_file")
   @@check(expression: sql`kind = 'result' OR headline IS NULL`, name: "Asset_headline_on_result")
@@ -120,8 +133,10 @@ model Asset {
 model Generation {
   id             Uuid             @id @onCreate(uuid(7))
   chatId         Uuid
+  workspaceId    String
+  chat           Chat             @relation(fields: [chatId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   userId         String
-  chat           Chat             @relation(fields: [chatId, userId], references: [id, userId], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   messageId      Uuid?
   message        Message?         @relation(fields: [messageId], references: [id], onDelete: NoAction)
   action         GenerationAction
@@ -130,7 +145,7 @@ model Generation {
   status         GenerationStatus
   cost           Int
   usageMonth     Date
-  usage          UsageMonth       @relation(fields: [userId, usageMonth], references: [userId, month], onDelete: NoAction)
+  usage          UsageMonth       @relation(fields: [workspaceId, usageMonth], references: [workspaceId, month], onDelete: NoAction)
   idempotencyKey String
   providerTaskId String?          @unique
   prompt         String?
@@ -141,7 +156,8 @@ model Generation {
   finishedAt     DateTime?
   result         Asset?           @relation("GenerationResult")
 
-  @@unique([userId, idempotencyKey])
+  @@unique([workspaceId, idempotencyKey])
+  @@check(expression: sql`left("workspaceId", 4) = 'org_' OR "workspaceId" = "userId"`, name: "Generation_personal_is_own")
   @@index([createdAt], where: sql`status IN ('queued', 'running')`, name: "Generation_live")
   @@index([sourceAssetId, action], unique: true, where: sql`action IN ('fill', 'upscale') AND status IN ('queued', 'running', 'succeeded')`, name: "Generation_one_rendition")
   @@check(expression: sql`cost >= 0`, name: "Generation_cost_nonnegative")
@@ -156,13 +172,12 @@ model Generation {
 }
 
 model UsageMonth {
-  userId      String
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String
   month       Date
   used        Int          @default(0)
   generations Generation[]
 
-  @@id([userId, month])
+  @@id([workspaceId, month])
   @@check(expression: sql`month = date_trunc('month', month)::date`, name: "UsageMonth_first_day")
   @@check(expression: sql`used >= 0`, name: "UsageMonth_used_nonnegative")
 }

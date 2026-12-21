@@ -227,6 +227,13 @@
                   "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -236,11 +243,11 @@
                 "on": {
                   "localFields": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ],
                   "targetFields": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ]
                 },
                 "to": {
@@ -294,6 +301,22 @@
                   "model": "Asset",
                   "namespace": "public"
                 }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -339,6 +362,9 @@
                 },
                 "width": {
                   "column": "width"
+                },
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -394,6 +420,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -402,11 +435,11 @@
                 "on": {
                   "localFields": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ],
                   "targetFields": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ]
                 },
                 "to": {
@@ -419,11 +452,11 @@
                 "on": {
                   "localFields": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ],
                   "targetFields": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ]
                 },
                 "to": {
@@ -436,11 +469,11 @@
                 "on": {
                   "localFields": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ],
                   "targetFields": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ]
                 },
                 "to": {
@@ -502,6 +535,9 @@
                 },
                 "userId": {
                   "column": "userId"
+                },
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -649,6 +685,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -658,11 +701,11 @@
                 "on": {
                   "localFields": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ],
                   "targetFields": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ]
                 },
                 "to": {
@@ -725,16 +768,32 @@
                 "nullable": false,
                 "on": {
                   "localFields": [
-                    "userId",
+                    "workspaceId",
                     "usageMonth"
                   ],
                   "targetFields": [
-                    "userId",
+                    "workspaceId",
                     "month"
                   ]
                 },
                 "to": {
                   "model": "UsageMonth",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
                   "namespace": "public"
                 }
               }
@@ -791,6 +850,9 @@
                 },
                 "userId": {
                   "column": "userId"
+                },
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -870,6 +932,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "workspaceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {
@@ -879,11 +948,11 @@
                 "on": {
                   "localFields": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ],
                   "targetFields": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ]
                 },
                 "to": {
@@ -941,6 +1010,22 @@
                   "model": "Asset",
                   "namespace": "public"
                 }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
               }
             },
             "storage": {
@@ -971,6 +1056,9 @@
                 },
                 "userId": {
                   "column": "userId"
+                },
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -993,7 +1081,7 @@
                   "kind": "scalar"
                 }
               },
-              "userId": {
+              "workspaceId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -1006,32 +1094,16 @@
                 "cardinality": "1:N",
                 "on": {
                   "localFields": [
-                    "userId",
+                    "workspaceId",
                     "month"
                   ],
                   "targetFields": [
-                    "userId",
+                    "workspaceId",
                     "usageMonth"
                   ]
                 },
                 "to": {
                   "model": "Generation",
-                  "namespace": "public"
-                }
-              },
-              "user": {
-                "cardinality": "N:1",
-                "nullable": false,
-                "on": {
-                  "localFields": [
-                    "userId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "User",
                   "namespace": "public"
                 }
               }
@@ -1044,8 +1116,8 @@
                 "used": {
                   "column": "used"
                 },
-                "userId": {
-                  "column": "userId"
+                "workspaceId": {
+                  "column": "workspaceId"
                 }
               },
               "namespaceId": "public",
@@ -1083,6 +1155,21 @@
               }
             },
             "relations": {
+              "assets": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "Asset",
+                  "namespace": "public"
+                }
+              },
               "chats": {
                 "cardinality": "1:N",
                 "on": {
@@ -1098,7 +1185,7 @@
                   "namespace": "public"
                 }
               },
-              "usageMonths": {
+              "generations": {
                 "cardinality": "1:N",
                 "on": {
                   "localFields": [
@@ -1109,7 +1196,22 @@
                   ]
                 },
                 "to": {
-                  "model": "UsageMonth",
+                  "model": "Generation",
+                  "namespace": "public"
+                }
+              },
+              "messages": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "Message",
                   "namespace": "public"
                 }
               }
@@ -1165,6 +1267,11 @@
                   "expression": "(kind = 'upload') = (\"parentId\" IS NULL)",
                   "name": "Asset_parent_matches_kind_f407f4fa",
                   "prefix": "Asset_parent_matches_kind"
+                },
+                {
+                  "expression": "left(\"workspaceId\", 4) = 'org_' OR \"workspaceId\" = \"userId\"",
+                  "name": "Asset_personal_is_own_e26541e9",
+                  "prefix": "Asset_personal_is_own"
                 },
                 {
                   "expression": "width > 0 AND height > 0 AND bytes > 0",
@@ -1260,18 +1367,23 @@
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
                   "nullable": false
+                },
+                "workspaceId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "Asset_chatId_userId_idx_78a5fc80"
+                    "name": "Asset_chatId_workspaceId_idx_d425fe44"
                   },
                   "onDelete": "cascade",
                   "source": {
                     "columns": [
                       "chatId",
-                      "userId"
+                      "workspaceId"
                     ],
                     "namespaceId": "public",
                     "tableName": "Asset"
@@ -1279,7 +1391,7 @@
                   "target": {
                     "columns": [
                       "id",
-                      "userId"
+                      "workspaceId"
                     ],
                     "namespaceId": "public",
                     "tableName": "Chat"
@@ -1302,6 +1414,26 @@
                     ],
                     "namespaceId": "public",
                     "tableName": "Asset"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "Asset_userId_idx_a489d58a"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Asset"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
                   }
                 },
                 {
@@ -1330,10 +1462,10 @@
                 {
                   "columns": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ],
-                  "name": "Asset_chatId_userId_idx_78a5fc80",
-                  "prefix": "Asset_chatId_userId_idx",
+                  "name": "Asset_chatId_workspaceId_idx_d425fe44",
+                  "prefix": "Asset_chatId_workspaceId_idx",
                   "unique": false
                 },
                 {
@@ -1342,6 +1474,14 @@
                   ],
                   "name": "Asset_parentId_idx_6a68f597",
                   "prefix": "Asset_parentId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Asset_userId_idx_a489d58a",
+                  "prefix": "Asset_userId_idx",
                   "unique": false
                 }
               ],
@@ -1376,6 +1516,11 @@
             },
             "Chat": {
               "checks": [
+                {
+                  "expression": "left(\"workspaceId\", 4) = 'org_' OR \"workspaceId\" = \"userId\"",
+                  "name": "Chat_personal_is_own_e26541e9",
+                  "prefix": "Chat_personal_is_own"
+                },
                 {
                   "expression": "char_length(title) BETWEEN 1 AND 80",
                   "name": "Chat_title_length_e2615176",
@@ -1426,6 +1571,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "workspaceId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [
@@ -1454,7 +1604,7 @@
                   "index": {
                     "name": "Chat_userId_idx_a489d58a"
                   },
-                  "onDelete": "cascade",
+                  "onDelete": "restrict",
                   "source": {
                     "columns": [
                       "userId"
@@ -1491,14 +1641,14 @@
                 },
                 {
                   "columns": [
-                    "userId",
+                    "workspaceId",
                     {
                       "direction": "desc",
                       "name": "updatedAt"
                     }
                   ],
-                  "name": "Chat_userId_updatedAt_idx_250a33c8",
-                  "prefix": "Chat_userId_updatedAt_idx",
+                  "name": "Chat_workspaceId_updatedAt_idx_b4b686df",
+                  "prefix": "Chat_workspaceId_updatedAt_idx",
                   "unique": false
                 }
               ],
@@ -1511,7 +1661,7 @@
                 {
                   "columns": [
                     "id",
-                    "userId"
+                    "workspaceId"
                   ]
                 }
               ]
@@ -1557,6 +1707,11 @@
                   "expression": "(action IN ('fill', 'upscale')) = (\"messageId\" IS NULL)",
                   "name": "Generation_message_matches_action_6e9e3efe",
                   "prefix": "Generation_message_matches_action"
+                },
+                {
+                  "expression": "left(\"workspaceId\", 4) = 'org_' OR \"workspaceId\" = \"userId\"",
+                  "name": "Generation_personal_is_own_e26541e9",
+                  "prefix": "Generation_personal_is_own"
                 },
                 {
                   "expression": "prompt IS NULL OR char_length(prompt) BETWEEN 1 AND 4000",
@@ -1684,18 +1839,23 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "workspaceId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "Generation_chatId_userId_idx_78a5fc80"
+                    "name": "Generation_chatId_workspaceId_idx_d425fe44"
                   },
                   "onDelete": "cascade",
                   "source": {
                     "columns": [
                       "chatId",
-                      "userId"
+                      "workspaceId"
                     ],
                     "namespaceId": "public",
                     "tableName": "Generation"
@@ -1703,7 +1863,7 @@
                   "target": {
                     "columns": [
                       "id",
-                      "userId"
+                      "workspaceId"
                     ],
                     "namespaceId": "public",
                     "tableName": "Chat"
@@ -1751,11 +1911,31 @@
                 },
                 {
                   "index": {
-                    "name": "Generation_userId_usageMonth_idx_063e73be"
+                    "name": "Generation_userId_idx_a489d58a"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Generation"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "Generation_workspaceId_usageMonth_idx_cff81e1a"
                   },
                   "source": {
                     "columns": [
-                      "userId",
+                      "workspaceId",
                       "usageMonth"
                     ],
                     "namespaceId": "public",
@@ -1763,7 +1943,7 @@
                   },
                   "target": {
                     "columns": [
-                      "userId",
+                      "workspaceId",
                       "month"
                     ],
                     "namespaceId": "public",
@@ -1775,10 +1955,10 @@
                 {
                   "columns": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ],
-                  "name": "Generation_chatId_userId_idx_78a5fc80",
-                  "prefix": "Generation_chatId_userId_idx",
+                  "name": "Generation_chatId_workspaceId_idx_d425fe44",
+                  "prefix": "Generation_chatId_workspaceId_idx",
                   "unique": false
                 },
                 {
@@ -1819,11 +1999,19 @@
                 },
                 {
                   "columns": [
-                    "userId",
+                    "userId"
+                  ],
+                  "name": "Generation_userId_idx_a489d58a",
+                  "prefix": "Generation_userId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "workspaceId",
                     "usageMonth"
                   ],
-                  "name": "Generation_userId_usageMonth_idx_063e73be",
-                  "prefix": "Generation_userId_usageMonth_idx",
+                  "name": "Generation_workspaceId_usageMonth_idx_cff81e1a",
+                  "prefix": "Generation_workspaceId_usageMonth_idx",
                   "unique": false
                 }
               ],
@@ -1840,7 +2028,7 @@
                 },
                 {
                   "columns": [
-                    "userId",
+                    "workspaceId",
                     "idempotencyKey"
                   ]
                 }
@@ -1852,6 +2040,11 @@
                   "expression": "\"action\" IN ('generate', 'edit', 'background', 'remove')",
                   "name": "Message_action_check_25aff48d",
                   "prefix": "Message_action_check"
+                },
+                {
+                  "expression": "left(\"workspaceId\", 4) = 'org_' OR \"workspaceId\" = \"userId\"",
+                  "name": "Message_personal_is_own_e26541e9",
+                  "prefix": "Message_personal_is_own"
                 },
                 {
                   "expression": "(action = 'generate') = (\"sourceAssetId\" IS NULL)",
@@ -1927,18 +2120,23 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "workspaceId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
                 }
               },
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "Message_chatId_userId_idx_78a5fc80"
+                    "name": "Message_chatId_workspaceId_idx_d425fe44"
                   },
                   "onDelete": "cascade",
                   "source": {
                     "columns": [
                       "chatId",
-                      "userId"
+                      "workspaceId"
                     ],
                     "namespaceId": "public",
                     "tableName": "Message"
@@ -1946,7 +2144,7 @@
                   "target": {
                     "columns": [
                       "id",
-                      "userId"
+                      "workspaceId"
                     ],
                     "namespaceId": "public",
                     "tableName": "Chat"
@@ -1993,6 +2191,26 @@
                     "namespaceId": "public",
                     "tableName": "Asset"
                   }
+                },
+                {
+                  "index": {
+                    "name": "Message_userId_idx_a489d58a"
+                  },
+                  "onDelete": "restrict",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Message"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
                 }
               ],
               "indexes": [
@@ -2008,10 +2226,10 @@
                 {
                   "columns": [
                     "chatId",
-                    "userId"
+                    "workspaceId"
                   ],
-                  "name": "Message_chatId_userId_idx_78a5fc80",
-                  "prefix": "Message_chatId_userId_idx",
+                  "name": "Message_chatId_workspaceId_idx_d425fe44",
+                  "prefix": "Message_chatId_workspaceId_idx",
                   "unique": false
                 },
                 {
@@ -2031,6 +2249,14 @@
                   "name": "Message_sourceAssetId_chatId_idx_641bf39c",
                   "prefix": "Message_sourceAssetId_chatId_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Message_userId_idx_a489d58a",
+                  "prefix": "Message_userId_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -2041,7 +2267,7 @@
               "uniques": [
                 {
                   "columns": [
-                    "userId",
+                    "workspaceId",
                     "idempotencyKey"
                   ]
                 }
@@ -2075,47 +2301,17 @@
                   },
                   "nullable": false
                 },
-                "userId": {
+                "workspaceId": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
                 }
               },
-              "foreignKeys": [
-                {
-                  "index": {
-                    "name": "UsageMonth_userId_idx_a489d58a"
-                  },
-                  "onDelete": "cascade",
-                  "source": {
-                    "columns": [
-                      "userId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "UsageMonth"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "User"
-                  }
-                }
-              ],
-              "indexes": [
-                {
-                  "columns": [
-                    "userId"
-                  ],
-                  "name": "UsageMonth_userId_idx_a489d58a",
-                  "prefix": "UsageMonth_userId_idx",
-                  "unique": false
-                }
-              ],
+              "foreignKeys": [],
+              "indexes": [],
               "primaryKey": {
                 "columns": [
-                  "userId",
+                  "workspaceId",
                   "month"
                 ]
               },
@@ -2202,7 +2398,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ef1a4d56010a79f6f63a5d1e319196227fe178ca762f570f843b07260f1cfbf7"
+    "storageHash": "971bf7f2d8a5b32fbf695b734849424bd850289a71d77492c1aaf6f7f0cc867f"
   },
   "execution": {
     "executionHash": "ff546d76843be62e0953c8433874407729c5284555d434c6c293cd3049de867a",
