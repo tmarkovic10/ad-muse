@@ -2,6 +2,8 @@
 // Only lib/data/ knows where these come from (sample data now, Prisma later),
 // so swapping the source never touches a component.
 
+import type { PlanKey } from "@/lib/plans";
+
 /**
  * Who is asking. workspaceId decides what they can see: their own user id for personal, or the
  * open team's Clerk organization id. userId only says who made something.
@@ -99,12 +101,12 @@ export type ChatSummary = {
 };
 
 export type Usage = {
-  plan: "free" | "pro";
+  plan: PlanKey;
   /** Generations used this UTC calendar month. */
   used: number;
   /** Generations allowed this UTC calendar month. */
   limit: number;
-  /** The most concepts one generate can ask for (2 on Free, 4 on Pro). */
+  /** The most concepts one generate can ask for. */
   maxVariations: number;
 };
 
@@ -126,4 +128,4 @@ export type SendInput = {
 /** jobIds are the ads to start now. Empty when this was a repeat. */
 export type SendResult =
   | { ok: true; chatId: string; jobIds: string[] }
-  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" | "ad_not_found" | "nothing_to_remove" };
+  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" | "ad_not_found" | "nothing_to_remove" | "limit_reached" };

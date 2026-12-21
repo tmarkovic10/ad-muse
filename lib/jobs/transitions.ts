@@ -1,13 +1,15 @@
 // Every change to a Generation row (docs/data-model.md §4). Status only moves forward, and each
 // move is a compare and set: 0 rows changed means someone else did it (invariant 4). Rows are found by
 // workspace, so any teammate can retry or settle a job.
-// Nothing here calls the network (invariant 5), and nothing is charged until billing is built.
+// Nothing here calls the network (invariant 5). A team's jobs are charged in the transaction that queues
+// them and refunded in the one that fails them (prompts/10-pricing.md).
 
 import { EDIT_COST, type EditAction } from "@/lib/actions/edit";
 import { FILL_COST, FILL_STEP } from "@/lib/actions/fill";
 import { AD_COST, adPrompts } from "@/lib/actions/generate";
 import type { StoredResult } from "@/lib/cloudinary/generation";
 import type { Caller } from "@/lib/data/types";
+import { LimitReached, charge, refund } from "@/lib/data/usage";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 
@@ -46,7 +48,7 @@ export async function findAd(tx: Pick<Tx, "orm">, { workspaceId }: Caller, asset
   return { id: ad.id, chatId: ad.chatId, publicId: ad.publicId, direction: ad.generation.direction };
 }
 
-/** A job needs its month's row to exist (a foreign key). used stays as it is. */
+/** A job and its charge need the month's row to exist. used stays as it is. */
 async function openMonth(tx: Tx, workspaceId: string) {
   const month = currentMonth();
   await tx.orm.public.UsageMonth.upsert({ create: { workspaceId, month, used: 0 }, update: {} });
@@ -86,8 +88,10 @@ export async function queueAds(
   photoId: string,
 ): Promise<string[]> {
   const usageMonth = await openMonth(tx, message.workspaceId);
+  const prompts = adPrompts(message.text);
+  await charge(tx, message, usageMonth, prompts.length * AD_COST);
   const ids: string[] = [];
-  for (const [index, prompt] of adPrompts(message.text).entries()) {
+  for (const [index, prompt] of prompts.entries()) {
     const job = await tx.orm.public.Generation.create({
       chatId: message.chatId,
       userId: message.userId,
@@ -113,6 +117,7 @@ export async function queueEdit(
   edit: { action: EditAction; sourceAssetId: string; prompt: string; direction: string | null },
 ): Promise<string> {
   const usageMonth = await openMonth(tx, message.workspaceId);
+  await charge(tx, message, usageMonth, EDIT_COST);
   const job = await tx.orm.public.Generation.create({
     chatId: message.chatId,
     userId: message.userId,
@@ -127,7 +132,7 @@ export async function queueEdit(
   return job.id;
 }
 
-export type FillResult = { ok: true; jobId: string | null } | { ok: false; error: "ad_not_found" | "account_deleted" };
+export type FillResult = { ok: true; jobId: string | null } | { ok: false; error: "ad_not_found" | "account_deleted" | "limit_reached" };
 
 /**
  * Queues the one 16:9 fill an ad can have. jobId is null when there already is one, waiting, running
@@ -160,10 +165,13 @@ export async function queueFill(caller: Caller, assetId: string): Promise<FillRe
         idempotencyKey: newest ? retryKey(newest.id) : `${ad.id}:fill`,
         prompt: FILL_STEP,
       });
+      // After the insert, so a second press hits the one-fill index before it reads the limit.
+      await charge(tx, caller, usageMonth, FILL_COST);
       return { ok: true, jobId: job.id };
     });
   } catch (error) {
     if (error instanceof AccountDeleted) return { ok: false, error: "account_deleted" };
+    if (error instanceof LimitReached) return { ok: false, error: "limit_reached" };
     if (isUniqueViolation(error)) return { ok: true, jobId: null };
     throw error;
   }
@@ -172,7 +180,7 @@ export async function queueFill(caller: Caller, assetId: string): Promise<FillRe
 /** The jobs a message asked for. A fill or an upscale has no message to show a retry in. */
 const RETRYABLE = ["generate", "edit", "background", "remove"] as const;
 
-export type RetryResult = { ok: true; jobId: string | null } | { ok: false; error: "not_found" | "account_deleted" };
+export type RetryResult = { ok: true; jobId: string | null } | { ok: false; error: "not_found" | "account_deleted" | "limit_reached" };
 
 /**
  * Queues one new job in place of a failed one, which stays as it is. jobId is null when the
@@ -204,11 +212,14 @@ export async function queueRetry(caller: Caller, failedId: string): Promise<Retr
         prompt: failed.prompt ?? adPrompts(failed.message?.text ?? "A clean studio ad.")[0],
         direction: failed.direction,
       });
+      // After the insert, so a second press hits the unique key before it reads the limit.
+      await charge(tx, caller, usageMonth, failed.cost);
       await tx.orm.public.Chat.where({ id: failed.chatId, workspaceId }).updateAll({ updatedAt: new Date() });
       return { ok: true, jobId: job.id };
     });
   } catch (error) {
     if (error instanceof AccountDeleted) return { ok: false, error: "account_deleted" };
+    if (error instanceof LimitReached) return { ok: false, error: "limit_reached" };
     if (isUniqueViolation(error)) return { ok: true, jobId: null };
     throw error;
   }
@@ -269,10 +280,16 @@ export async function complete(caller: Caller, jobId: string, result: StoredResu
   });
 }
 
-/** queued or running → failed, with the reason the user sees. */
+/** queued or running → failed, with the reason the user sees. Only the call that changes it gives the cost back. */
 export async function fail(caller: Caller, jobId: string, reason: string): Promise<boolean> {
-  const changed = await db.orm.public.Generation.where({ id: jobId, workspaceId: caller.workspaceId })
-    .where((job) => job.status.in(["queued", "running"]))
-    .updateAndCount({ status: "failed", error: reason, finishedAt: new Date() });
-  return changed === 1;
+  const { workspaceId } = caller;
+  return db.transaction(async (tx) => {
+    const changed = await tx.orm.public.Generation.where({ id: jobId, workspaceId })
+      .where((job) => job.status.in(["queued", "running"]))
+      .updateAndCount({ status: "failed", error: reason, finishedAt: new Date() });
+    if (changed === 0) return false;
+    const job = await tx.orm.public.Generation.where({ id: jobId, workspaceId }).select("cost", "usageMonth").firstOrThrow();
+    await refund(tx, caller, job.usageMonth, job.cost);
+    return true;
+  });
 }

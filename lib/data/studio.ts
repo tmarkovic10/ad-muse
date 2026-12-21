@@ -6,6 +6,8 @@
 import { z } from "zod";
 import { db } from "@/prisma/db";
 import { editInstruction } from "@/lib/actions/edit";
+import { LimitReached } from "@/lib/data/usage";
+import { planFor } from "@/lib/entitlements";
 import { PLANS } from "@/lib/plans";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/uploads";
 import type { ImageSize } from "@/lib/cloudinary/urls";
@@ -216,11 +218,14 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
   };
 }
 
-/** The workspace's generations used and allowed this UTC month. Everyone is on Free until billing. */
+/**
+ * The workspace's generations used and allowed this UTC month. A team's members share one count.
+ * A prompt makes 2 ads on every plan until the four of Pro and Team are built.
+ */
 export async function getUsage(caller: Caller): Promise<Usage> {
   const row = await db.orm.public.UsageMonth.where({ workspaceId: caller.workspaceId, month: currentMonth() }).select("used").first();
-  const plan = PLANS.free;
-  return { plan: "free", used: row?.used ?? 0, limit: plan.generations, maxVariations: plan.variations };
+  const plan = planFor(caller);
+  return { plan, used: row?.used ?? 0, limit: PLANS[plan].generations, maxVariations: PLANS.free.variations };
 }
 
 const TITLE_LENGTH = 60;
@@ -245,6 +250,7 @@ async function saveOnce(
     return await db.transaction(save);
   } catch (error) {
     if (error instanceof AccountDeleted) return { ok: false, error: "account_deleted" };
+    if (error instanceof LimitReached) return { ok: false, error: "limit_reached" };
     if (!isUniqueViolation(error)) throw error;
     // A double click trips the photo's unique id before the message's key, so any
     // unique violation looks for this workspace's message first.

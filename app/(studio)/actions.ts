@@ -42,6 +42,7 @@ const MESSAGES = {
   photo_unavailable: "Couldn't check your photo. Try again.",
   photo_used: "This photo is already in another chat. Add it again.",
   account_deleted: "This account is being deleted.",
+  limit_reached: "Your team doesn't have enough generations left this month.",
   headline_refused: "That headline can't be drawn. Try other words.",
   headline_unchecked: "Couldn't draw your headline. Try again.",
   switched: "You switched accounts in another tab. Reload this page to continue here.",

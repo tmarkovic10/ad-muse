@@ -1,7 +1,8 @@
 // npm run check:jobs
 // Proves ad jobs and edits hold up under races, repeats, other users and crashes
 // (prompts/06-first-real-ads.md, prompts/07-edit-ads.md), and that a team shares its chats and nobody else
-// sees them (prompts/08-teams.md). Also headlines and the one 16:9 fill (prompts/09-headline-resize-download.md).
+// sees them (prompts/08-teams.md). Also headlines and the one 16:9 fill (prompts/09-headline-resize-download.md),
+// and the one pool of generations a team shares (prompts/10-pricing.md).
 // It makes no AI images: finished images are small stand-ins it uploads itself. It writes real rows
 // for throwaway users and a team, then deletes exactly those rows and files.
 
@@ -336,6 +337,69 @@ async function teamChecks() {
   console.log("\nUsage");
   const months = await db.orm.public.UsageMonth.where((m) => m.workspaceId.in([TEAM, A.workspaceId, C.workspaceId])).all();
   report(months.map((m) => m.workspaceId).sort().join() === [TEAM, A.workspaceId].sort().join(), "the team and A's personal account have their own counters, and C's has none");
+
+  await poolChecks(chatId, ad.id);
+}
+
+/** A team's members spend one pool. Nothing here runs a job, so nothing real is spent. */
+async function poolChecks(chatId: string, adId: string) {
+  console.log("\nOne pool for the team");
+  const [aTeam, cTeam] = [inTeam(A), inTeam(C)];
+  const pool = db.orm.public.UsageMonth.where({ workspaceId: TEAM });
+  const used = async () => (await pool.select("used").firstOrThrow()).used;
+  const setUsed = (n: number) => pool.updateAll({ used: n });
+  const owed = async () =>
+    (await db.orm.public.Generation.where({ workspaceId: TEAM }).all()).filter((j) => j.status !== "failed").reduce((sum, j) => sum + j.cost, 0);
+  const counts = async () =>
+    [(await db.orm.public.Generation.where({ workspaceId: TEAM }).all()).length, (await db.orm.public.Message.where({ workspaceId: TEAM }).all()).length].join();
+  const keep = (ids: string[]) => ids.forEach((id) => jobs.add(id));
+  const editAs = (caller: Caller, idempotencyKey: string = randomUUID()) =>
+    editInChat(caller, chatId, { action: "edit", prompt: "Darker", sourceAssetId: adId, idempotencyKey });
+  const promptAs = (caller: Caller) => sendInChat(caller, chatId, { prompt: "Check jobs", idempotencyKey: randomUUID() });
+
+  report((await used()) === (await owed()) && (await used()) > 0, "used is the cost of every job that didn't fail", `${await used()} and ${await owed()}`);
+  const [seenByA, seenByC] = [await getUsage(aTeam), await getUsage(cTeam)];
+  report(JSON.stringify(seenByA) === JSON.stringify(seenByC) && seenByA.limit === 600 && seenByA.plan === "team", "both members see the same count of 600", `${seenByA.used} of ${seenByA.limit}`);
+
+  await setUsed(599);
+  const race = await Promise.all([editAs(aTeam), editAs(cTeam), editAs(aTeam), editAs(cTeam)]);
+  race.forEach((r) => r.ok && keep(r.jobIds));
+  const won = race.flatMap((r) => (r.ok ? r.jobIds : []));
+  report(won.length === 1 && (await used()) === 600 && race.every((r) => r.ok || r.error === "limit_reached"), "with 1 left, four edits by two members at once start one", `${won.length} started, ${await used()} used`);
+
+  await setUsed(599);
+  const before = await counts();
+  const [short, shortChat] = [await promptAs(cTeam), await newChat("7", aTeam).catch((error: Error) => error.message)];
+  report(!short.ok && short.error === "limit_reached" && shortChat === "limit_reached" && (await counts()) === before && (await used()) === 599, "with 1 left, a prompt for 2 ads saves nothing and takes nothing");
+
+  await setUsed(100);
+  const key = randomUUID();
+  const repeats = await five(() => editAs(aTeam, key));
+  repeats.forEach((r) => r.ok && keep(r.jobIds));
+  report(repeats.every((r) => r.ok) && (await used()) === 101, "five sends of one edit are charged once", await used());
+  const [job] = repeats.flatMap((r) => (r.ok ? r.jobIds : [])) as [string];
+  const fails = await five(() => fail(cTeam, job, "check"));
+  report(fails.filter(Boolean).length === 1 && (await used()) === 100, "five failures of it at once give it back once", await used());
+  const retries = await Promise.all([aTeam, cTeam, aTeam, cTeam].map((caller) => queueRetry(caller, job)));
+  keep(retries.flatMap((r) => (r.ok && r.jobId ? [r.jobId] : [])));
+  report(retries.every((r) => r.ok) && (await used()) === 101, "four retries at once are charged once", await used());
+  const fills = await Promise.all([aTeam, cTeam, aTeam, cTeam].map((caller) => queueFill(caller, adId)));
+  keep(fills.flatMap((r) => (r.ok && r.jobId ? [r.jobId] : [])));
+  report(fills.every((r) => r.ok) && (await used()) === 102, "four presses of 16:9 at once are charged once", await used());
+
+  const sent = await promptAs(aTeam);
+  if (!sent.ok) throw new Error(sent.error);
+  keep(sent.jobIds);
+  const [first, second] = sent.jobIds as [string, string];
+  await fail(aTeam, first, "check");
+  await setUsed(600);
+  const full = [await queueRetry(cTeam, first), await promptAs(aTeam)];
+  report(full.every((r) => !r.ok && r.error === "limit_reached") && (await used()) === 600, "at 600 a retry and a prompt are refused");
+  await fail(aTeam, second, "check");
+  report((await used()) === 599, "a failure at the limit frees one again", await used());
+
+  const mine = await getUsage(A);
+  report(mine.plan === "free" && mine.limit === 10 && mine.used === 0, "A's personal account isn't charged, and stays on Free");
 }
 
 /** The newest state of one ad in its chat. */
@@ -440,7 +504,7 @@ async function checks() {
   const credits = await generationCredits();
   for (const [, part] of chosen) await part();
 
-  console.log("\nNothing is charged");
+  console.log("\nPersonal accounts are not charged");
   report((await getUsage(A)).used === 0, "the month's used count is still 0");
   const spent = (await generationCredits()).used - credits.used;
   report(spent === 0, "no Cloudinary image credits were spent", spent);
