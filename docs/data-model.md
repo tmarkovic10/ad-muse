@@ -18,7 +18,7 @@ organization id (`org_…`) for a team. It alone decides who may see a row, and 
 | Who the user is (email, name, avatar) | **Clerk** | We keep only the Clerk id, for foreign keys. |
 | Teams, members, invitations | **Clerk** Organizations | We keep only the organization id, as `workspaceId`. No table: it would hold nothing but that id. |
 | Who sent a prompt (name or email) | **Clerk** | Read each time a team chat opens, from `Message.userId`. Never stored. |
-| Their plan (Free, Pro) | **Clerk Billing** | Never copied. `lib/entitlements.ts` turns `has()` into numbers each time: the plan picks `lib/plans.ts`'s limits, Pro features come from `has({ feature })` (plan 12). `npm run check:billing` keeps Clerk and `lib/plans.ts` in step. |
+| Their plan (Free, Pro, Team) | **Clerk Billing** | Never copied. Team is paid for by the organization, Pro by the person. Until billing, `lib/entitlements.ts` reads every team as Team and every personal account as Free (plan 10). Then it turns `has()` into numbers each time: the plan picks `lib/plans.ts`'s limits, Pro features come from `has({ feature })` (plan 12). `npm run check:billing` keeps Clerk and `lib/plans.ts` in step. |
 | Chats | Postgres `Chat` | Title, workspace, author, selected image. |
 | What the user asked | Postgres `Message` | One row per prompt or paid pill. |
 | Images | Pixels in **Cloudinary**, one row each in `Asset` | Ids and sizes, never URLs. |
@@ -217,7 +217,7 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 | `action` | enum `GenerationAction`: `generate`, `edit`, `background`, `remove`, `fill`, `upscale` | |
 | `sourceAssetId` | → Asset (same chat) | The image it works from. Always required. |
 | `status` | enum `GenerationStatus`: `queued`, `running`, `succeeded`, `failed` | Forward only, by compare-and-set (invariant 4). |
-| `cost` | int | CHECK `cost >= 0`. What was charged, so a refund returns exactly that. Until billing is built it is recorded but not charged (plan 06), so the audit must start from the first month that charges. |
+| `cost` | int | CHECK `cost >= 0`. What was charged, so a refund returns exactly that. Teams are charged from plan 10 on (December 2026, corrected once). For personal accounts it is recorded but not charged until billing, so their audit must start from the first month that charges. |
 | `usageMonth` | date | The month the charge went to. A refund goes back to this month. |
 | `idempotencyKey` | text | `<message key>:<n>` for message jobs; `<failed job id>:retry` for a retry, so a failed job has at most one (plan 06); `<asset id>:fill` for a 16:9 fill, made by the server, and `<failed id>:retry` after a failure, so a retry can find an image the failed one left (plan 09). `UNIQUE (workspaceId, idempotencyKey)`. |
 | `providerTaskId` | text, unique, nullable | Cloudinary's async task id. |
@@ -243,7 +243,7 @@ A succeeded job always has its result Asset. Both are written in the same transa
 | `used` | int | CHECK `used >= 0`. |
 
 - **The limit isn't stored.** Each charge passes the limit from `lib/entitlements.ts`, so Clerk stays the only place plans live. An upgrade counts on the next click. A downgrade with `used` above the new limit only blocks further charges.
-- **The charge (plan 12)** is `charge()` in `lib/data/usage.ts`: `updateMany … where used <= limit - cost`, one UPDATE. Generate and Edit charge right after their Message (whose key stops a repeat first) and before the jobs; the 16:9 fill charges after its Generation insert (so a unique violation, `sqlState` 23505, on the one-fill index rolls the charge back). `npm run check:credits` proves the edge, repeats, five-at-once races and refunds.
+- **The charge (plan 10, teams only until billing)** is `charge()` in `lib/data/usage.ts`: one conditional UPDATE through `db.raw.sql`. Generate and Edit charge right after their Message (whose key stops a repeat first) and before the jobs; Retry and the 16:9 fill charge after their Generation insert (so a unique violation, `sqlState` 23505, rolls the charge back). `npm run check:jobs -- teams` proves the edge, repeats, five-at-once races and refunds.
 - **Invariant checked by `npm run audit:credits`:** for every row, `used = SUM(cost)` over that workspace's Generations with this `usageMonth` and `status <> 'failed'`.
 
 ## 4 · How the rules hold: the main flows

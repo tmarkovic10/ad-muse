@@ -290,6 +290,11 @@ function States() {
           <StateCell label="sm"><Button variant="action" size="sm" icon={<Sparkles {...icon} className="size-4" />}>Generate</Button></StateCell>
         </StateRow>
 
+        <StateRow name="Panel">
+          <StateCell label="default"><Panel>Panel</Panel></StateCell>
+          <StateCell label="outlined (pricing)"><Panel variant="outlined">Panel</Panel></StateCell>
+        </StateRow>
+
         <StateRow name="Icon button">
           <StateCell label="default"><IconButton label="Edit" icon={<Pencil {...icon} />} /></StateCell>
           <StateCell label="hover"><IconButton label="Edit" icon={<Pencil {...icon} />} data-hover /></StateCell>

@@ -1,6 +1,6 @@
 # 10 · Pricing page and the team's shared pool
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -136,14 +136,14 @@ Prices for users don't change: 1 generation per image, now really taken from a t
 - [x] 1. Extend `lib/plans.ts`. (check: typecheck, and the studio header still shows the same credits)
 - [x] 2. `lib/entitlements.ts`, `lib/data/usage.ts` (charge and refund), and the calls in `lib/jobs/transitions.ts` and `lib/data/studio.ts`. (check: `npm run check:jobs -- teams` and `-- fills`)
 - [x] 3. Correct this month's team counter: check that no team job is live, then set `used` to the cost of its jobs that didn't fail. (check: print the row before and after)
-- [ ] 4. `Panel` `outlined` variant and its cell on `/design-system`. (check: screenshot)
-- [ ] 5. Optional session in `lib/auth.ts`, the pricing components and `app/pricing/page.tsx`. (check: lint, typecheck, build, and 200 signed out)
-- [ ] 6. Compare with the design at 1440 px and 390 px, also check 1024 px, fix the differences and repeat. (check: screenshots)
-- [ ] 7. Update `docs/data-model.md` and propose the `AGENTS.md` lines. (check: the user approves the `AGENTS.md` lines)
+- [x] 4. `Panel` `outlined` variant and its cell on `/design-system`. (check: screenshot)
+- [x] 5. Optional session in `lib/auth.ts`, the pricing components and `app/pricing/page.tsx`. (check: lint, typecheck, build, and 200 signed out)
+- [x] 6. Compare with the design at 1440 px and 390 px, also check 1024 px, fix the differences and repeat. (check: screenshots)
+- [x] 7. Update `docs/data-model.md` and propose the `AGENTS.md` lines. (check: the user approves the `AGENTS.md` lines)
 
 ## Files
 
-- Create: `lib/entitlements.ts`, `lib/data/usage.ts`, `app/pricing/page.tsx`, `components/pricing/pricing-header.tsx`, `components/pricing/plan-card.tsx`, `components/pricing/plan-copy.ts`.
+- Create: `lib/entitlements.ts`, `lib/data/usage.ts`, `app/pricing/page.tsx`, `components/pricing/pricing-header.tsx`, `components/pricing/plan-card.tsx`, `components/pricing/plan-copy.tsx`, `components/pricing/plan-buttons.tsx`.
 - Change: `lib/jobs/transitions.ts`, `lib/data/studio.ts`, `lib/data/types.ts` (the `team` plan and the `limit_reached` error), `app/(studio)/actions.ts` (its message), `scripts/check-jobs.ts`, `lib/plans.ts`, `lib/auth.ts` (add `getWorkspace()`, which returns null when signed out), `components/ui/panel.tsx`, `app/design-system/page.tsx`, `docs/data-model.md` (the "Their plan" row: add Team, paid for by the organization; and that teams are charged from this plan on, personal accounts from billing), `prompts/README.md`.
 - At close-out, with approval: `AGENTS.md` (three plans, Team's limits, teams are charged now and personal accounts aren't, `lib/plans.ts` holds prices too, `/pricing` uses the optional session).
 
@@ -183,8 +183,22 @@ Prices for users don't change: 1 generation per image, now really taken from a t
 
 ## Result
 
-Filled at close-out.
+`/pricing` shows Free, Pro and Team from `lib/plans.ts`, and a team's members draw from one pool of 600 a month.
+
+- **Pool:** `npm run check:jobs` passes in all four parts, with 11 new team checks. With 1 generation left, four edits by two members at once start one. Repeats charge once, and five failures at once refund once.
+- **Existing team:** its December counter went from 0 to 4 in one checked transaction. No migration was needed.
+- **Page:** 200 when signed out, and no sideways scroll or cut-off button at 1440, 1360, 1280, 1024, 768 and 390 px. Signed in, the header shows 10 for a personal account and 600 for a new team. Changing 600 to 601 in `lib/plans.ts` changed both the card and the header. With the usage read failing, the prices stay and the credits pill goes.
+- **Spent:** no generations and no Cloudinary credits.
+
+What differed from the plan:
+
+- **The wide layout starts at 85rem, not 1360px.** Tailwind can't sort a px breakpoint against its rem ones, so `lg:` won and 1440 px got the tablet layout.
+- **No test users existed,** so the signed-in checks used throwaway `+clerk_test` accounts and a throwaway team, deleted afterwards.
+
+Not tested: the "not enough generations" message in a browser (the database checks cover the refusal), and a real paid ad in a team.
+
+One-pass prompt: "Build public `/pricing` from the design with three `Panel` cards, every number from `lib/plans.ts`, upgrade buttons disabled. Charge teams only, against the existing `UsageMonth` row, with one conditional UPDATE in the transaction that queues the jobs, and refund in `fail()`. Use rem for custom breakpoints."
 
 ## What we learned
 
-Filled at close-out.
+A shared limit is safe only when checking it and spending it are one step. Reading "1 left" and then spending it lets two teammates both win. And look at what the database already has before adding to it, because the pool's row had been there since teams were built.

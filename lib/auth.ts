@@ -14,3 +14,13 @@ export async function requireWorkspace(): Promise<Caller> {
   if (!userId) return redirectToSignIn();
   return { userId, workspaceId: orgId ?? userId };
 }
+
+/**
+ * The same, or null when signed out. Only for public pages such as /pricing, which show more to
+ * someone signed in. Everything else calls requireWorkspace().
+ */
+export async function getWorkspace(): Promise<Caller | null> {
+  await connection();
+  const { userId, orgId } = await auth();
+  return userId ? { userId, workspaceId: orgId ?? userId } : null;
+}
