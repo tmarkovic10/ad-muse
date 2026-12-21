@@ -6,7 +6,7 @@ import { randomInt } from "node:crypto";
 
 export type EditAction = "edit" | "background" | "remove";
 
-/** Generations recorded per edit. Nothing is charged until billing is built. */
+/** Generations charged per edit. */
 export const EDIT_COST = 1;
 
 /** The full prompt for one edit. Image [1] is the ad and [2] is the chat's product photo. */

@@ -1,5 +1,5 @@
 // SAMPLE photos in public/samples, standing in for the design's product shots and
-// generated ads until Cloudinary stores real ones (prompts/02-studio.md).
+// generated ads: on the sign in, sign up, pricing and design system pages, and in seeded chats (prompts/02-studio.md).
 // The brands on them (Lumière, Brewline) are made up.
 
 export type SamplePhoto = { src: string; width: number; height: number };

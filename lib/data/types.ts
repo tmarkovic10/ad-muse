@@ -1,6 +1,5 @@
 // The view types the studio's components take as props.
-// Only lib/data/ knows where these come from (sample data now, Prisma later),
-// so swapping the source never touches a component.
+// lib/data/ maps database rows to them, so components never see the database.
 
 import type { PlanKey } from "@/lib/plans";
 

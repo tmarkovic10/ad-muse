@@ -7,7 +7,7 @@
 // duplicates or deletes anything. Everything is written in one transaction.
 //
 // Images are the files in public/samples. Their public ids are "samples/<file>/<assetId>",
-// which lib/data/images.ts serves from /samples/<file>.png until Cloudinary is connected.
+// which lib/data/images.ts serves from /samples/<file>.png. Real photos and ads are in Cloudinary.
 
 import "dotenv/config";
 import { statSync } from "node:fs";

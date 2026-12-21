@@ -4,5 +4,5 @@
 /** Saved with the job and used unchanged. It is all Cloudinary needs, so the same ad gives the same image. */
 export const FILL_STEP = "b_gen_fill,c_pad,g_center,w_1920,h_1080";
 
-/** Generations recorded per fill, once per ad. Nothing is charged until billing is built. */
+/** Generations charged per fill, once per ad. */
 export const FILL_COST = 1;

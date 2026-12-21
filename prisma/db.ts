@@ -13,7 +13,7 @@ function createDb() {
 }
 
 // Hot reload re-runs this module. Keeping the client on globalThis stops every
-// reload from opening a new connection pool (AGENTS.md, Prisma in dev).
+// reload from opening a new connection pool (AGENTS.md, Known gotchas).
 const globalForDb = globalThis as unknown as { db?: ReturnType<typeof createDb> };
 
 export const db = globalForDb.db ?? createDb();

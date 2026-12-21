@@ -51,7 +51,7 @@ export const metadata = { title: "Design system · AdMuse" };
 
 const icon = { strokeWidth: 1.75, "aria-hidden": true } as const;
 
-/** The header's account trigger at rest. The studio passes Clerk's UserButton instead. */
+/** The header's account trigger at rest. The app passes AccountMenu instead. */
 function AvatarTrigger() {
   return (
     <span className="flex items-center gap-2">
