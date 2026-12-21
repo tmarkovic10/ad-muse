@@ -4,40 +4,47 @@
 // Server only. Pass only images read from rows the caller owns.
 
 import { cloudinaryClient } from "./config";
-import { HEADLINE_WIDTH, headlineSize } from "@/lib/actions/headline";
+import { headlineLayout } from "@/lib/actions/headline";
 import type { AdAction, AspectRatio } from "@/lib/data/types";
 
 /** --color-ink and --color-cream from app/globals.css. A URL can't read a CSS variable. */
 const INK = "rgb:0b0f1a";
 const CREAM = "rgb:faf6ed";
 
-/** The crop happens before the headline, so no shape cuts the text. */
-const SHAPES: Record<AspectRatio, string | null> = {
-  "1:1": "c_fill,g_auto,h_1024,w_1024",
-  "4:5": "c_fill,g_auto,h_1280,w_1024",
-  "16:9": null,
+const SHAPES: Record<AspectRatio, { width: number; height: number }> = {
+  "1:1": { width: 1024, height: 1024 },
+  "4:5": { width: 1024, height: 1280 },
+  "16:9": { width: 1920, height: 1080 },
 };
 
-/** Ink text on a cream label that fits it, at the top. The border is the label's padding. */
-function headlineLayer(headline: string): string {
-  const style = `Space Grotesk@google_${headlineSize(headline)}_700_center`;
+/**
+ * The photo, smart cropped to the shape. With a headline it is cropped to the space above a cream
+ * band, and the text goes in the band. So the text never covers the photo, and the shape stays exact.
+ */
+function drawing({ shape, headline }: AdPicture): string[] {
+  const { width, height } = SHAPES[shape];
+  const layout = headline ? headlineLayout(headline, width) : null;
+  const photoHeight = height - (layout?.band ?? 0);
+  const photo = `c_fill,g_auto,h_${photoHeight},w_${width}`;
+  if (!headline || !layout) return [photo];
   // Encoded, so no comma, slash or percent sign in the text can add a step of its own.
   const text = encodeURIComponent(headline);
   return [
-    `c_fit,co_${INK},l_text:${style}:${text},w_${HEADLINE_WIDTH}`,
-    `b_${CREAM}`,
-    `bo_28px_solid_${CREAM}`,
-    "fl_layer_apply,g_north,y_64",
-  ].join("/");
+    photo,
+    `b_${CREAM},c_pad,g_north,h_${height},w_${width}`,
+    `c_fit,co_${INK},l_text:Space Grotesk@google_${layout.size}_700_center:${text},w_${layout.wrap}`,
+    // Measured from the middle of the image to the middle of the band.
+    `fl_layer_apply,g_center,y_${photoHeight / 2}`,
+  ];
 }
 
 /**
  * Cloudinary decodes the URL once and checks the signature against that. So the SDK signs the
  * steps with the headline encoded once, and then they are encoded again for the URL.
  */
-function sign(publicId: string, steps: (string | null)[]): string {
+function sign(publicId: string, steps: string[]): string {
   const { cloudinary } = cloudinaryClient();
-  const plain = steps.filter(Boolean).join("/");
+  const plain = steps.join("/");
   const signed = cloudinary.url(publicId, {
     type: "authenticated",
     resource_type: "image",
@@ -52,8 +59,6 @@ function sign(publicId: string, steps: (string | null)[]): string {
 }
 
 export type AdPicture = { publicId: string; shape: AspectRatio; headline: string | null };
-
-const drawing = ({ shape, headline }: AdPicture) => [SHAPES[shape], headline ? headlineLayer(headline) : null];
 
 export function previewUrl(picture: AdPicture): string {
   return sign(picture.publicId, [...drawing(picture), "f_auto/q_auto"]);

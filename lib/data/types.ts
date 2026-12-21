@@ -23,7 +23,7 @@ export type AdAction = "generate" | "edit" | "background" | "remove";
 /** The shapes an ad can be shown and downloaded in. */
 export type AspectRatio = "1:1" | "4:5" | "16:9";
 
-/** One ad in one shape, with its headline drawn on it. */
+/** One ad in one shape, with its headline under the photo. */
 export type Picture = { previewUrl: string; downloadUrl: string };
 
 /** The paid 16:9 version of one ad, while it is being made or after it failed. */
@@ -39,7 +39,7 @@ export type Ad = {
   /** Why it failed, in words for the user. */
   error: string | null;
   action: AdAction;
-  /** Drawn on every shape. */
+  /** Drawn under the photo, in every shape. */
   headline: string | null;
   /** Null until the ad is made. 16:9 is null until its fill is. */
   pictures: Record<AspectRatio, Picture | null> | null;

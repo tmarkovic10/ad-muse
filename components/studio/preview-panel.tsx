@@ -98,7 +98,7 @@ export function PreviewPanel({
     // Not extended yet: the whole ad, with the space the fill would draw on both sides.
     stage = (
       <div className={cx("flex w-full justify-center overflow-hidden rounded-lg border border-dashed border-line bg-sand", ratioBox["16:9"])}>
-        <ImageTile src={pictures["4:5"]?.previewUrl ?? asset.url} alt={asset.alt} sizes="240px" className="aspect-[4/5] h-full rounded-none" />
+        <ImageTile src={asset.url} alt={asset.alt} sizes="240px" className="aspect-[4/5] h-full rounded-none" />
       </div>
     );
   } else {

@@ -197,7 +197,7 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 | `cloudinaryAssetId` | text, unique | Cloudinary's `asset_id`; Image Generation references photos by it. |
 | `width`, `height`, `bytes` | int | From Cloudinary's confirmed response. CHECK all `> 0`. |
 | `format` | text | CHECK `kind = 'result' OR (format IN ('jpg','png','webp') AND bytes <= 10485760)`. |
-| `headline` | text, nullable | CHECK `kind = 'result' OR headline IS NULL`; `char_length(headline) <= 80`. Changes in place. Drawn on every format as a signed Cloudinary text layer, never stored as pixels (plan 09). A new version copies its source's when it finishes. A fill's is always NULL: it shows its ad's. |
+| `headline` | text, nullable | CHECK `kind = 'result' OR headline IS NULL`; `char_length(headline) <= 80`. Changes in place. Drawn under the photo in every format, as a signed Cloudinary text layer, never stored as pixels (plan 09). A new version copies its source's when it finishes. A fill's is always NULL: it shows its ad's. |
 | `createdAt` | timestamptz | |
 
 - CHECK `(kind = 'upload') = (parentId IS NULL)` and `(kind = 'upload') = (generationId IS NULL)`.

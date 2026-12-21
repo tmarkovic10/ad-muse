@@ -17,7 +17,7 @@ type HeadlineFormProps = {
   action: PromptAction;
 };
 
-/** The text drawn on the selected ad. Give it the ad's id as its key, so another ad starts with its own text. */
+/** The text drawn under the selected ad's photo. Give it the ad's id as its key, so another ad starts with its own text. */
 export function HeadlineForm({ assetId, headline, action }: HeadlineFormProps) {
   const [text, setText] = useState(headline ?? "");
   const changed = oneLine(text) !== (headline ?? "");
@@ -45,7 +45,7 @@ export function HeadlineForm({ assetId, headline, action }: HeadlineFormProps) {
       <div className="flex items-start gap-2">
         <Input
           name="headline"
-          label="Headline on the ad"
+          label="Headline under the photo"
           placeholder="Add a headline…"
           value={text}
           onChange={(event) => setText(event.target.value)}

@@ -171,9 +171,9 @@ What differed from the plan:
 
 Not tested: a fill that takes over 90 s, a real server crash during a fill (the database checks cover it with stand-ins), a blurred safety result, and a real edit of an ad with a headline (checked with stand-ins).
 
-Known limit: the label sits at the top, so on a close portrait a three-line headline covers part of the face. Letting the user pick top or bottom needs a column and a migration.
+**Follow-up (asked for after close-out): the headline moved under the photo.** The label covered a person's head. Now the photo is smart cropped to the space above a cream band, and the text sits in the band, so it never covers the photo. The band is part of the image, and each shape keeps its exact size. The band's height comes from the text (two lines at most where the size allows), so a headline makes the photo a little shorter. The label, its border and its position described above no longer exist.
 
-One-pass prompt: "Draw `Asset.headline` with a signed `l_text` layer after the crop (sign the text encoded once, send it encoded twice), allow only characters Space Grotesk has, and size it by its longest word. 1:1 and 4:5 are `c_fill,g_auto`. 16:9 is one `fill` job per ad, keyed `<asset id>:fill`, stored at `generations/<id>` and never selected. Download is the same URL with `f_jpg/q_auto:best/fl_attachment:<name>`."
+One-pass prompt: "Draw `Asset.headline` with a signed `l_text` layer in a cream band under the photo, inside the shape (sign the text encoded once, send it encoded twice), allow only characters Space Grotesk has, and size it by its longest word. 1:1 and 4:5 are `c_fill,g_auto`. 16:9 is one `fill` job per ad, keyed `<asset id>:fill`, stored at `generations/<id>` and never selected. Download is the same URL with `f_jpg/q_auto:best/fl_attachment:<name>`."
 
 ## What we learned
 

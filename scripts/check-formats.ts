@@ -7,7 +7,7 @@ import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { checkHeadline, headlineSize, HEADLINE_LIMIT } from "../lib/actions/headline";
+import { checkHeadline, headlineLayout, HEADLINE_LIMIT } from "../lib/actions/headline";
 import { downloadName, downloadUrl, previewUrl } from "../lib/cloudinary/ad-image";
 import { cloudinaryClient } from "../lib/cloudinary/config";
 import type { AspectRatio } from "../lib/data/types";
@@ -53,7 +53,7 @@ const HEADLINES: Record<string, string> = {
   syntax: "a,w_10/e_blur:2000/$(x) %2F {y} #1",
   long: "A cleaner way to start every single morning, made for skin that never slows down",
   wide: Array(7).fill("WWWWWWWWWW").join(" "),
-  widestWord: "W".repeat(20),
+  widestWord: "W".repeat(22),
   narrowWord: "extraordinarilygoodstuff",
   ...alphabet(),
 };
@@ -63,7 +63,7 @@ async function checks() {
   await cloudinary.uploader.upload("public/samples/product-headphones.png", { public_id: publicId, type: "authenticated", overwrite: false });
 
   console.log("\nHeadlines that can't be drawn are refused");
-  const refused = ["Hi 😀", "Привет", "你好", "مرحبا", "x".repeat(HEADLINE_LIMIT + 1), "W".repeat(21)];
+  const refused = ["Hi 😀", "Привет", "你好", "مرحبا", "x".repeat(HEADLINE_LIMIT + 1), "W".repeat(23)];
   for (const text of refused) report(!checkHeadline(text).ok, `refused: ${text.slice(0, 24)}`);
   const clean = checkHeadline("  Glow,\n  bottled ");
   report(clean.ok && clean.headline === "Glow, bottled", "spaces and line breaks become one line");
@@ -77,7 +77,7 @@ async function checks() {
       const allowed = checkHeadline(headline);
       const { status, body, headers } = await open(downloadUrl({ publicId, shape: "4:5", headline }, name));
       const size = status === 200 ? jpgSize(body) : (headers.get("x-cld-error") ?? "");
-      report(allowed.ok && status === 200 && size === "1024x1280" && !body.equals(plain.body), name, `${status} ${size}, text ${headlineSize(headline)} px`);
+      report(allowed.ok && status === 200 && size === "1024x1280" && !body.equals(plain.body), name, `${status} ${size}, text ${headlineLayout(headline, 1024)?.size} px, band ${headlineLayout(headline, 1024)?.band} px`);
       if (folder && status === 200) await writeFile(join(folder, `${name}.jpg`), body);
     }),
   );
