@@ -13,12 +13,13 @@ import {
   AccountDeleted,
   currentAttempts,
   currentMonth,
+  findAd,
   isUniqueViolation,
   queueAds,
   queueEdit,
   requireLiveUser,
 } from "@/lib/jobs/transitions";
-import { imageUrl } from "./images";
+import { adPictures, imageUrl } from "./images";
 import type {
   Ad,
   Asset,
@@ -121,10 +122,13 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
           generations.include("result"),
         ),
     )
+    .include("generations", (generations) => generations.where({ action: "fill" }).include("result"))
     .first();
   if (!chat) return null;
 
   const upload = chat.assets[0];
+  // Each ad's newest 16:9 job.
+  const fills = new Map(currentAttempts(chat.generations).map((job) => [job.sourceAssetId, job]));
   const view: Message[] = [];
   let adNumber = 0;
   // Every finished image so far, and the ad it goes back to. An edit is always newer than its source.
@@ -167,6 +171,7 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
         const { result } = job;
         const original = action !== "generate" ? source : result ? { id: result.id, name: `Ad ${++adNumber}` } : null;
         if (result && original) originals.set(result.id, original);
+        const fill = result ? fills.get(result.id) : undefined;
         const name = action === "generate" ? original?.name : `${ACTION_NAMES[action]} of ${original?.name ?? "an ad"}`;
         return {
           id: job.id,
@@ -174,6 +179,14 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
           asset: result ? toAsset(result, `${name} for ${chat.title}`, "full") : null,
           error: job.error,
           action,
+          headline: result?.headline ?? null,
+          pictures: result
+            ? adPictures(
+                { publicId: result.publicId, headline: result.headline, title: chat.title, name: original?.name ?? "ad", action },
+                fill?.result?.publicId ?? null,
+              )
+            : null,
+          fill: fill ? { id: fill.id, status: fill.status, error: fill.error } : null,
           originalId: original?.id ?? null,
           originalName: original?.name ?? null,
         };
@@ -303,11 +316,8 @@ export async function editInChat(caller: Caller, chatId: string, input: EditInpu
   if (!prompt) return { ok: false, error: "nothing_to_remove" };
 
   return saveOnce(caller, idempotencyKey, async (tx) => {
-    const source = await tx.orm.public.Asset.where({ id: sourceAssetId, chatId, workspaceId, kind: "result" })
-      .select("id")
-      .include("generation", (job) => job.select("direction"))
-      .first();
-    if (!source) return { ok: false, error: "ad_not_found" };
+    const source = await findAd(tx, caller, sourceAssetId);
+    if (source?.chatId !== chatId) return { ok: false, error: "ad_not_found" };
     await requireLiveUser(tx, userId);
     const message = await tx.orm.public.Message.create({
       chatId,
@@ -318,8 +328,7 @@ export async function editInChat(caller: Caller, chatId: string, input: EditInpu
       sourceAssetId,
       idempotencyKey,
     });
-    const direction = source.generation?.direction ?? null;
-    const jobId = await queueEdit(tx, message, { action, sourceAssetId, prompt, direction });
+    const jobId = await queueEdit(tx, message, { action, sourceAssetId, prompt, direction: source.direction });
     await tx.orm.public.Chat.where({ id: chatId, workspaceId }).updateAll({
       selectedAssetId: sourceAssetId,
       updatedAt: new Date(),
@@ -332,8 +341,8 @@ export async function editInChat(caller: Caller, chatId: string, input: EditInpu
 export async function selectAsset(caller: Caller, chatId: string, assetId: string): Promise<boolean> {
   const { workspaceId } = caller;
   if (!RowId.safeParse(chatId).success || !RowId.safeParse(assetId).success) return false;
-  const ad = await db.orm.public.Asset.where({ id: assetId, chatId, workspaceId, kind: "result" }).select("id").first();
-  if (!ad) return false;
+  const ad = await findAd(db, caller, assetId);
+  if (ad?.chatId !== chatId) return false;
   return (await db.orm.public.Chat.where({ id: chatId, workspaceId }).updateAndCount({ selectedAssetId: ad.id })) === 1;
 }
 
@@ -345,4 +354,26 @@ export async function getAdStates(caller: Caller, messageId: string) {
     .include("generations", (jobs) => jobs.select("id", "idempotencyKey", "status", "createdAt", "startedAt"))
     .first();
   return message ? currentAttempts(message.generations) : null;
+}
+
+/** The stored image of one ad, to try a headline on. Null when unknown, not an ad or in another workspace. */
+export async function getAdImage(caller: Caller, assetId: string): Promise<{ publicId: string } | null> {
+  const ad = RowId.safeParse(assetId).success ? await findAd(db, caller, assetId) : null;
+  return ad && { publicId: ad.publicId };
+}
+
+/** Changes an ad's headline, or removes it with null. The image itself never changes (invariant 6). */
+export async function saveHeadline(caller: Caller, assetId: string, headline: string | null): Promise<boolean> {
+  const { workspaceId } = caller;
+  const ad = RowId.safeParse(assetId).success ? await findAd(db, caller, assetId) : null;
+  if (!ad) return false;
+  return (await db.orm.public.Asset.where({ id: ad.id, workspaceId, kind: "result" }).updateAndCount({ headline })) === 1;
+}
+
+/** The state of one 16:9 fill, for the studio's poll. Null when unknown or in another workspace. */
+export async function getFillState({ workspaceId }: Caller, jobId: string) {
+  if (!RowId.safeParse(jobId).success) return null;
+  return db.orm.public.Generation.where({ id: jobId, workspaceId, action: "fill" })
+    .select("id", "status", "createdAt", "startedAt")
+    .first();
 }

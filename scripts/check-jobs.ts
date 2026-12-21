@@ -1,7 +1,7 @@
 // npm run check:jobs
 // Proves ad jobs and edits hold up under races, repeats, other users and crashes
 // (prompts/06-first-real-ads.md, prompts/07-edit-ads.md), and that a team shares its chats and nobody else
-// sees them (prompts/08-teams.md).
+// sees them (prompts/08-teams.md). Also headlines and the one 16:9 fill (prompts/09-headline-resize-download.md).
 // It makes no AI images: finished images are small stand-ins it uploads itself. It writes real rows
 // for throwaway users and a team, then deletes exactly those rows and files.
 
@@ -11,10 +11,10 @@ import { cloudinaryClient } from "../lib/cloudinary/config";
 import { claimResult, generationCredits, resultPublicId, type StoredResult } from "../lib/cloudinary/generation";
 import { storeEffect } from "../lib/cloudinary/effects";
 import { signedImageUrl } from "../lib/cloudinary/urls";
-import { createChatWithPhoto, editInChat, getAdStates, getChat, getUsage, listChats, selectAsset, sendInChat } from "../lib/data/studio";
+import { createChatWithPhoto, editInChat, getAdImage, getAdStates, getChat, getFillState, getUsage, listChats, saveHeadline, selectAsset, sendInChat } from "../lib/data/studio";
 import type { Caller, EditInput } from "../lib/data/types";
 import { recover, runJob } from "../lib/jobs/run";
-import { claim, complete, fail, queueRetry } from "../lib/jobs/transitions";
+import { claim, complete, fail, queueFill, queueRetry } from "../lib/jobs/transitions";
 import { db } from "../prisma/db";
 
 const run = randomBytes(4).toString("hex");
@@ -338,7 +338,99 @@ async function teamChecks() {
   report(months.map((m) => m.workspaceId).sort().join() === [TEAM, A.workspaceId].sort().join(), "the team and A's personal account have their own counters, and C's has none");
 }
 
-const PARTS = { ads: adChecks, versions: versionChecks, teams: teamChecks };
+/** The newest state of one ad in its chat. */
+async function shown(chatId: string, assetId: string, caller = A) {
+  const ads = (await getChat(caller, chatId))?.messages.flatMap((m) => m.generation?.ads ?? []);
+  return ads?.find((ad) => ad.asset?.id === assetId);
+}
+
+async function extend(assetId: string) {
+  const result = await queueFill(A, assetId);
+  if (!result.ok || !result.jobId) throw new Error("The fill wasn't queued.");
+  jobs.add(result.jobId);
+  return result.jobId;
+}
+
+async function fillChecks() {
+  console.log("\nHeadlines");
+  const { chatId } = await newChat("6");
+  const [job, job2, job3] = [...(await send(chatId)), (await send(chatId))[0]] as [string, string, string];
+  const [ad, ad2, ad3] = [await finish(job), await finish(job2), await finish(job3)];
+  await selectAsset(A, chatId, ad.id);
+  const plain = await shown(chatId, ad.id);
+  report((await saveHeadline(A, ad.id, "Glow, bottled")) && (await shown(chatId, ad.id))?.headline === "Glow, bottled", "a headline is saved on the ad");
+  const drawn = await shown(chatId, ad.id);
+  const urls = (["1:1", "4:5"] as const).flatMap((shape) => Object.values(drawn?.pictures?.[shape] ?? {}));
+  report(urls.length === 4 && urls.every((url) => url.includes("Glow%252C%2520bottled")), "every crop and its download draw it");
+  report(drawn?.asset?.url === plain?.asset?.url && (await db.orm.public.Asset.where({ parentId: ad.id }).all()).length === 0, "and no image was made or changed");
+  const version = await finish(await edit(chatId, ad.id));
+  report(version.headline === "Glow, bottled", "a new version keeps it");
+  await saveHeadline(A, version.id, null);
+  report((await shown(chatId, version.id))?.headline === null && (await shown(chatId, ad.id))?.headline === "Glow, bottled", "removing it from the version leaves the original's");
+  await selectAsset(A, chatId, ad.id);
+
+  console.log("\nThe 16:9 fill runs once");
+  report(drawn?.pictures?.["16:9"] === null && drawn.fill === null, "an ad starts without one");
+  const presses = await five(() => queueFill(A, ad.id));
+  const started = presses.flatMap((p) => (p.ok && p.jobId ? [p.jobId] : []));
+  started.forEach((id) => jobs.add(id));
+  report(presses.every((p) => p.ok) && started.length === 1, "five presses at once make one job", started.length);
+  const [fillJob] = started as [string];
+  report((await shown(chatId, ad.id))?.fill?.status === "queued" && (await getFillState(A, fillJob))?.status === "queued", "the ad and the poll show it waiting");
+  const fillAsset = await finish(fillJob);
+  const done = await shown(chatId, ad.id);
+  report(fillAsset.parentId === ad.id && fillAsset.headline === null, "its image belongs to the ad, with no headline of its own");
+  report((await getChat(A, chatId))?.selectedAssetId === ad.id, "and the ad stays selected");
+  const wide = done?.pictures?.["16:9"]?.previewUrl ?? "";
+  report(wide.includes(resultPublicId(fillJob)) && wide.includes("Glow%252C%2520bottled") && !wide.includes("gen_fill"), "16:9 shows the stored image with the headline, and asks for no AI");
+  const again = await five(() => queueFill(A, ad.id));
+  report(again.every((p) => p.ok && p.jobId === null), "pressing after it is done starts nothing");
+  const count = async (sourceAssetId: string) => (await db.orm.public.Generation.where({ sourceAssetId, action: "fill" }).all()).length;
+  report((await count(ad.id)) === 1, "one ad, one fill", await count(ad.id));
+  report((await shown(chatId, version.id))?.fill === null, "a version has its own, not made yet");
+
+  console.log("\nA fill is not an ad");
+  const asAd = [
+    await selectAsset(A, chatId, fillAsset.id),
+    await saveHeadline(A, fillAsset.id, "x"),
+    (await getAdImage(A, fillAsset.id)) !== null,
+    (await queueFill(A, fillAsset.id)).ok,
+    (await editInChat(A, chatId, { action: "edit", prompt: "x", sourceAssetId: fillAsset.id, idempotencyKey: randomUUID() })).ok,
+  ];
+  report(!asAd.some(Boolean), "it can't be selected, given a headline, extended or edited");
+
+  console.log("\nFailures and crashes");
+  const lost = await extend(ad2.id);
+  await runJob(A, lost);
+  const failed = (await shown(chatId, ad2.id))?.fill;
+  report(failed?.status === "failed" && Boolean(failed.error), "a refused fill fails with a reason", failed?.error);
+  await standIn(lost);
+  const retries = await five(() => queueFill(A, ad2.id));
+  const retried = retries.flatMap((p) => (p.ok && p.jobId ? [p.jobId] : []));
+  retried.forEach((id) => jobs.add(id));
+  report(retries.every((p) => p.ok) && retried.length === 1, "trying again five times at once makes one new job", retried.length);
+  await runJob(A, retried[0]!);
+  report((await shown(chatId, ad2.id))?.fill?.status === "succeeded", "and it uses the image the failed one left");
+  const [stuck, gone] = [await extend(ad3.id), await extend(version.id)];
+  await Promise.all([claim(A, stuck), claim(A, gone)]);
+  await standIn(stuck);
+  await Promise.all([age(stuck), age(gone)]);
+  await Promise.all([recover(A, stuck), recover(A, stuck), recover(A, gone)]);
+  report((await status(stuck)).status === "succeeded" && (await shown(chatId, ad3.id))?.pictures?.["16:9"] !== null, "a crash after the image was made is completed");
+  report((await status(gone)).status === "failed", "a crash before it is failed, and can be tried again", (await status(gone)).error);
+
+  console.log("\nOther accounts");
+  const rows = async () => (await db.orm.public.Generation.where({ chatId }).all()).length;
+  const before = await rows();
+  const uploadId = (await db.orm.public.Asset.where({ chatId, kind: "upload" }).firstOrThrow()).id;
+  for (const [name, caller, target] of [["B", B, ad3.id], ["A with the team open", inTeam(A), ad3.id], ["A, on a product photo,", A, uploadId]] as const) {
+    const tried = [await saveHeadline(caller, target, "x"), await getAdImage(caller, target), (await queueFill(caller, target)).ok, caller === A ? null : await getFillState(caller, fillJob)];
+    report(!tried.some(Boolean), `${name} can't set a headline, extend or poll`);
+  }
+  report((await rows()) === before && (await shown(chatId, ad3.id))?.headline === null, "and nothing was written");
+}
+
+const PARTS = { ads: adChecks, versions: versionChecks, teams: teamChecks, fills: fillChecks };
 
 /** Runs every part, or only the one named: npm run check:jobs -- versions. Several runs can't meet each other's rows. */
 async function checks() {

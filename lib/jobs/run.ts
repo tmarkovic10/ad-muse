@@ -113,11 +113,11 @@ async function waitForImage(from: string, to: string, taskId: string | null, dea
 }
 
 /**
- * Makes a Background or Remove effect and keeps the result at the job's address. The same URL always
+ * Makes a Background, a Remove or a 16:9 fill and keeps the result at the job's address. The same URL always
  * gives the same stored image, so asking again, here or in a retry, doesn't make a new one.
  */
-async function makeEffect(jobId: string, sourcePublicId: string, effect: string, deadline: number): Promise<Outcome> {
-  const url = effectUrl(sourcePublicId, effect);
+async function makeEffect(jobId: string, sourcePublicId: string, step: string, deadline: number): Promise<Outcome> {
+  const url = effectUrl(sourcePublicId, step);
   let made = false;
   while (Date.now() < deadline) {
     if (!made) {
@@ -164,8 +164,9 @@ async function makeAd(caller: Caller, jobId: string): Promise<Outcome> {
   if (!job.prompt || !job.sourceAsset) return { failed: "other" };
   const { action, sourceAsset } = job;
   if (action === "background" || action === "remove") {
-    return makeEffect(jobId, sourceAsset.publicId, job.prompt, deadline);
+    return makeEffect(jobId, sourceAsset.publicId, `e_${job.prompt}`, deadline);
   }
+  if (action === "fill") return makeEffect(jobId, sourceAsset.publicId, job.prompt, deadline);
 
   // An edit starts from the ad, with the product photo beside it as the reference for the product.
   const images = [sourceAsset.cloudinaryAssetId];

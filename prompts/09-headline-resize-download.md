@@ -111,10 +111,10 @@ Defaults:
 
 ## Steps
 
-- [ ] 1. `lib/cloudinary/ad-image.ts`: the shapes, the headline layer, the file name and the signed preview and download URLs. (check: a new free `npm run check:formats` on a stand-in image: the right size for each shape, 80 wide letters don't make the image larger, `50% off, today/tonight? Čaj & đus` draws, an emoji is refused, a changed URL answers 401, and `Content-Disposition` has the name and `.jpg`)
-- [ ] 2. `setHeadline` in `lib/data/` and `app/(studio)/actions.ts`, and `complete()` copies the headline to a new version. (check: `check:jobs -- versions`)
-- [ ] 3. The fill job: `lib/actions/fill.ts`, `queueFill` in `transitions.ts`, `run.ts`, and `effects.ts` taking any AI transformation. The four functions refuse a fill's image. (check: a new part, `check:jobs -- fills`)
-- [ ] 4. `getChat` returns each ad's shapes, headline and fill, plus `GET /api/fills/[jobId]` and the poll. (check: typecheck, and another user's job answers 404)
+- [x] 1. `lib/cloudinary/ad-image.ts`: the shapes, the headline layer, the file name and the signed preview and download URLs. (check: a new free `npm run check:formats` on a stand-in image: the right size for each shape, 80 wide letters don't make the image larger, `50% off, today/tonight? Čaj & đus` draws, an emoji is refused, a changed URL answers 401, and `Content-Disposition` has the name and `.jpg`)
+- [x] 2. `setHeadline` in `lib/data/` and `app/(studio)/actions.ts`, and `complete()` copies the headline to a new version. (check: `check:jobs -- versions`)
+- [x] 3. The fill job: `lib/actions/fill.ts`, `queueFill` in `transitions.ts`, `run.ts`, and `effects.ts` taking any AI transformation. The four functions refuse a fill's image. (check: a new part, `check:jobs -- fills`)
+- [x] 4. `getChat` returns each ad's shapes, headline and fill, plus `GET /api/fills/[jobId]` and the poll. (check: typecheck, and another user's job answers 404)
 - [ ] 5. The preview: the headline field, real shapes, the 16:9 states and Download. Also `/design-system`. (check: screenshots at 1440 px and 390 px)
 - [ ] 6. The 2 real fills, one of them on an ad with a headline. (check: the images, the rows and the credits)
 - [ ] 7. Update `docs/data-model.md`, then run every check, lint, typecheck and build.

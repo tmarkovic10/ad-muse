@@ -1,4 +1,5 @@
-// Cloudinary's AI effects on a stored image (prompts/07-edit-ads.md): Background and Remove.
+// Cloudinary's AI effects on a stored image: Background and Remove (prompts/07-edit-ads.md), and the
+// 16:9 fill (prompts/09-headline-resize-download.md).
 // An effect is a signed URL. Cloudinary makes the result on the first request, keeps it, and serves
 // the same one again, so asking twice is safe. The browser never gets one of these URLs.
 // Server only. Pass only images read from rows the caller owns.
@@ -16,12 +17,12 @@ export type EffectState =
   | { state: "refused"; reason: RefusalReason };
 
 /**
- * The signed URL of one effect on one private image. lib/actions/edit.ts has already cleaned the
- * user's words. Cloudinary checks the signature against the plain words, so the SDK signs them
+ * The signed URL of one effect on one private image, for example "e_gen_remove:prompt_the cup".
+ * lib/actions/edit.ts has already cleaned the user's words. Cloudinary checks the signature against the plain words, so the SDK signs them
  * plain, as a raw transformation (its effect option turns spaces into underscores), and only
  * then are they encoded. Encoding first answers 401.
  */
-export function effectUrl(publicId: string, effect: string): string {
+export function effectUrl(publicId: string, step: string): string {
   const { cloudinary } = cloudinaryClient();
   const signed = cloudinary.url(publicId, {
     type: "authenticated",
@@ -29,7 +30,7 @@ export function effectUrl(publicId: string, effect: string): string {
     secure: true,
     sign_url: true,
     analytics: false,
-    raw_transformation: `e_${effect}/f_png`,
+    raw_transformation: `${step}/f_png`,
   });
   return new URL(signed).href;
 }

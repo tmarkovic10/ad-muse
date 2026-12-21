@@ -5,6 +5,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { adPrompts, imageRequest } from "../lib/actions/generate";
+import { FILL_STEP } from "../lib/actions/fill";
 import { editInstruction } from "../lib/actions/edit";
 import { effectUrl, requestEffect } from "../lib/cloudinary/effects";
 import { checkTask, claimResult, generationCredits, startGeneration } from "../lib/cloudinary/generation";
@@ -34,7 +35,7 @@ async function main() {
   const hostile = ["the cup;multiple_true/e_blur:2000,w_10/(a:b)", "Кружка, l'été d'or", "remove 50% $x_y | #1 ?", "a/../../b\\c"];
   for (const text of hostile) {
     for (const action of ["background", "remove"] as const) {
-      const path = new URL(effectUrl(missing, editInstruction(action, text) ?? "")).pathname.split("/authenticated/")[1] ?? "";
+      const path = new URL(effectUrl(missing, `e_${editInstruction(action, text)}`)).pathname.split("/authenticated/")[1] ?? "";
       const safe = /^s--[\w-]{8}--\/e_gen_(remove:prompt_\(?[\w%';-]+\)?;multiple_true;remove-shadow_true|background_replace:prompt_[\w%'-]+;seed_\d+)\/f_png\/v1\/generations\/[\w-]+$/.test(path);
       report(safe && path.split("multiple_").length <= 2 && !/e_blur|w_10/.test(path), `${action}: ${JSON.stringify(text)} stays inside the prompt`, path.split("/")[1] ?? "");
     }
@@ -42,10 +43,14 @@ async function main() {
   report(editInstruction("remove", " ,;/ ") === null, "removing nothing but punctuation asks for text", "null");
 
   // 404 and not 401: Cloudinary accepted our signature and found no image.
-  const noSource = await requestEffect(effectUrl(missing, editInstruction("remove", "the cup, l'été") ?? ""));
+  const noSource = await requestEffect(effectUrl(missing, `e_${editInstruction("remove", "the cup, l'été")}`));
   report(noSource.state === "refused" && noSource.reason === "photo", "an effect on a missing image is refused", JSON.stringify(noSource));
-  const changed = await requestEffect(effectUrl(missing, "gen_remove:prompt_cup").replace("prompt_cup", "prompt_lid"));
+  const changed = await requestEffect(effectUrl(missing, "e_gen_remove:prompt_cup").replace("prompt_cup", "prompt_lid"));
   report(changed.state === "refused" && changed.reason === "other", "an effect URL with changed words is refused", JSON.stringify(changed));
+
+  // The same for the 16:9 fill.
+  const noFill = await requestEffect(effectUrl(missing, FILL_STEP));
+  report(noFill.state === "refused" && noFill.reason === "photo", "a 16:9 fill of a missing image is refused", JSON.stringify(noFill));
 
   const key = process.env.CLOUDINARY_API_SECRET;
   process.env.CLOUDINARY_API_SECRET = "wrong";

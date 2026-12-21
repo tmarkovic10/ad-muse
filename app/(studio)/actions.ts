@@ -7,11 +7,14 @@ import { z } from "zod";
 import type { PromptFormState, SignedUpload } from "@/components/studio/form-state";
 import { PROMPT_LIMIT } from "@/components/studio/form-state";
 import { requireWorkspace } from "@/lib/auth";
+import { checkHeadline } from "@/lib/actions/headline";
+import { previewUrl } from "@/lib/cloudinary/ad-image";
+import { requestEffect } from "@/lib/cloudinary/effects";
 import { confirmUpload, signUpload } from "@/lib/cloudinary/uploads";
-import { createChatWithPhoto, editInChat, selectAsset, sendInChat } from "@/lib/data/studio";
+import { createChatWithPhoto, editInChat, getAdImage, saveHeadline, selectAsset, sendInChat } from "@/lib/data/studio";
 import type { Caller, SendInput, SendResult } from "@/lib/data/types";
 import { runJobs } from "@/lib/jobs/run";
-import { queueRetry } from "@/lib/jobs/transitions";
+import { queueFill, queueRetry } from "@/lib/jobs/transitions";
 
 const SendPrompt = z.object({
   chatId: z.string().min(1).max(100).optional(),
@@ -39,6 +42,8 @@ const MESSAGES = {
   photo_unavailable: "Couldn't check your photo. Try again.",
   photo_used: "This photo is already in another chat. Add it again.",
   account_deleted: "This account is being deleted.",
+  headline_refused: "That headline can't be drawn. Try other words.",
+  headline_unchecked: "Couldn't draw your headline. Try again.",
   switched: "You switched accounts in another tab. Reload this page to continue here.",
 };
 
@@ -121,6 +126,47 @@ export async function retryAd(_previous: PromptFormState, formData: FormData): P
   if (!result.ok) {
     return { status: "error", message: result.error === "not_found" ? "This ad can't be retried." : MESSAGES[result.error] };
   }
+  const { jobId } = result;
+  if (jobId) after(() => runJobs(caller, [jobId]));
+  refresh();
+  return { status: "sent" };
+}
+
+const HEADLINE_TIMEOUT_MS = 20_000;
+
+/** Puts a headline on one ad, or removes it when the text is empty. Free: it is only drawn in the image's URL. */
+export async function setHeadline(_previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
+  const caller = await requireWorkspace();
+  const input = z.object({ assetId: z.uuid(), headline: z.string().max(1_000) }).safeParse({
+    assetId: formData.get("assetId"),
+    headline: formData.get("headline"),
+  });
+  if (!input.success) return { status: "error", message: MESSAGES.ad_not_found };
+  const checked = checkHeadline(input.data.headline);
+  if (!checked.ok) return { status: "error", message: checked.message, field: "prompt" };
+  const { assetId } = input.data;
+  const { headline } = checked;
+
+  if (headline) {
+    const ad = await getAdImage(caller, assetId);
+    if (!ad) return { status: "error", message: MESSAGES.ad_not_found };
+    // Draw it once before saving, so a headline Cloudinary refuses never leaves a broken image.
+    const drawn = await requestEffect(previewUrl({ publicId: ad.publicId, shape: "4:5", headline }), HEADLINE_TIMEOUT_MS);
+    if (drawn.state === "pending") return { status: "error", message: MESSAGES.headline_unchecked };
+    if (drawn.state === "refused") return { status: "error", message: MESSAGES.headline_refused };
+  }
+
+  if (!(await saveHeadline(caller, assetId, headline))) return { status: "error", message: MESSAGES.ad_not_found };
+  refresh();
+  return { status: "sent" };
+}
+
+/** Starts an ad's paid 16:9 fill, once. A repeat starts nothing and shows the one there is. */
+export async function extendAd(_previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
+  const caller = await requireWorkspace();
+  const assetId = z.uuid().safeParse(formData.get("assetId"));
+  const result = assetId.success ? await queueFill(caller, assetId.data) : ({ ok: false, error: "ad_not_found" } as const);
+  if (!result.ok) return { status: "error", message: MESSAGES[result.error] };
   const { jobId } = result;
   if (jobId) after(() => runJobs(caller, [jobId]));
   refresh();

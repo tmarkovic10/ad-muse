@@ -4,6 +4,7 @@
 // Nothing here calls the network (invariant 5), and nothing is charged until billing is built.
 
 import { EDIT_COST, type EditAction } from "@/lib/actions/edit";
+import { FILL_COST, FILL_STEP } from "@/lib/actions/fill";
 import { AD_COST, adPrompts } from "@/lib/actions/generate";
 import type { StoredResult } from "@/lib/cloudinary/generation";
 import type { Caller } from "@/lib/data/types";
@@ -30,6 +31,19 @@ export async function requireLiveUser(tx: Tx, userId: string) {
   await tx.orm.public.User.upsert({ create: { id: userId }, update: {} });
   const user = await tx.orm.public.User.where({ id: userId }).select("deletedAt").first();
   if (!user || user.deletedAt) throw new AccountDeleted();
+}
+
+/**
+ * One finished ad or version the caller's workspace owns. A 16:9 fill is stored as a result too, but
+ * it is one shape of its ad, so it can't be selected, edited, extended or given a headline.
+ */
+export async function findAd(tx: Pick<Tx, "orm">, { workspaceId }: Caller, assetId: string) {
+  const ad = await tx.orm.public.Asset.where({ id: assetId, workspaceId, kind: "result" })
+    .select("id", "chatId", "publicId")
+    .include("generation", (job) => job.select("action", "direction"))
+    .first();
+  if (!ad?.generation || ad.generation.action === "fill" || ad.generation.action === "upscale") return null;
+  return { id: ad.id, chatId: ad.chatId, publicId: ad.publicId, direction: ad.generation.direction };
 }
 
 /** A job needs its month's row to exist (a foreign key). used stays as it is. */
@@ -113,6 +127,48 @@ export async function queueEdit(
   return job.id;
 }
 
+export type FillResult = { ok: true; jobId: string | null } | { ok: false; error: "ad_not_found" | "account_deleted" };
+
+/**
+ * Queues the one 16:9 fill an ad can have. jobId is null when there already is one, waiting, running
+ * or done, so pressing twice, or two teammates pressing, starts one. After a failure the new job
+ * replaces the failed one, and first uses any image that one left.
+ */
+export async function queueFill(caller: Caller, assetId: string): Promise<FillResult> {
+  const { userId, workspaceId } = caller;
+  try {
+    return await db.transaction(async (tx): Promise<FillResult> => {
+      const ad = await findAd(tx, caller, assetId);
+      if (!ad) return { ok: false, error: "ad_not_found" };
+      const [newest] = currentAttempts(
+        await tx.orm.public.Generation.where({ sourceAssetId: ad.id, workspaceId, action: "fill" })
+          .select("id", "idempotencyKey", "status")
+          .all(),
+      );
+      if (newest && newest.status !== "failed") return { ok: true, jobId: null };
+      await requireLiveUser(tx, userId);
+      const usageMonth = await openMonth(tx, workspaceId);
+      const job = await tx.orm.public.Generation.create({
+        chatId: ad.chatId,
+        userId,
+        workspaceId,
+        action: "fill",
+        sourceAssetId: ad.id,
+        status: "queued",
+        cost: FILL_COST,
+        usageMonth,
+        idempotencyKey: newest ? retryKey(newest.id) : `${ad.id}:fill`,
+        prompt: FILL_STEP,
+      });
+      return { ok: true, jobId: job.id };
+    });
+  } catch (error) {
+    if (error instanceof AccountDeleted) return { ok: false, error: "account_deleted" };
+    if (isUniqueViolation(error)) return { ok: true, jobId: null };
+    throw error;
+  }
+}
+
 /** The jobs a message asked for. A fill or an upscale has no message to show a retry in. */
 const RETRYABLE = ["generate", "edit", "background", "remove"] as const;
 
@@ -178,8 +234,9 @@ export async function saveTask(caller: Caller, jobId: string, providerTaskId: st
 }
 
 /**
- * running → succeeded, with its image row. It is selected only if the chat still shows the image
- * it was made from, or nothing. A pick the user made meanwhile stays.
+ * running → succeeded, with its image row. A new version keeps its source's headline. It is selected
+ * only if the chat still shows the image it was made from, or nothing. A pick the user made meanwhile
+ * stays. A 16:9 fill is a shape of its ad, so it has no headline of its own and is never selected.
  */
 export async function complete(caller: Caller, jobId: string, result: StoredResult): Promise<boolean> {
   const { workspaceId } = caller;
@@ -190,8 +247,10 @@ export async function complete(caller: Caller, jobId: string, result: StoredResu
     });
     if (changed === 0) return false;
     const job = await tx.orm.public.Generation.where({ id: jobId, workspaceId })
-      .select("chatId", "sourceAssetId", "userId")
+      .select("chatId", "sourceAssetId", "userId", "action")
+      .include("sourceAsset", (source) => source.select("headline"))
       .firstOrThrow();
+    const isFill = job.action === "fill";
     const asset = await tx.orm.public.Asset.create({
       chatId: job.chatId,
       workspaceId,
@@ -199,8 +258,10 @@ export async function complete(caller: Caller, jobId: string, result: StoredResu
       kind: "result",
       parentId: job.sourceAssetId,
       generationId: jobId,
+      headline: isFill ? null : (job.sourceAsset?.headline ?? null),
       ...result,
     });
+    if (isFill) return true;
     await tx.orm.public.Chat.where({ id: job.chatId, workspaceId })
       .where((chat) => or(chat.selectedAssetId.isNull(), chat.selectedAssetId.eq(job.sourceAssetId)))
       .updateAll({ selectedAssetId: asset.id });

@@ -20,6 +20,15 @@ export type Asset = {
 
 export type AdAction = "generate" | "edit" | "background" | "remove";
 
+/** The shapes an ad can be shown and downloaded in. */
+export type AspectRatio = "1:1" | "4:5" | "16:9";
+
+/** One ad in one shape, with its headline drawn on it. */
+export type Picture = { previewUrl: string; downloadUrl: string };
+
+/** The paid 16:9 version of one ad, while it is being made or after it failed. */
+export type Fill = { id: string; status: GenerationStatus; error: string | null };
+
 /** One ad a message asked for, in its own state. */
 export type Ad = {
   /** Its newest job. A retry gives the ad a new id in the same place. */
@@ -30,6 +39,12 @@ export type Ad = {
   /** Why it failed, in words for the user. */
   error: string | null;
   action: AdAction;
+  /** Drawn on every shape. */
+  headline: string | null;
+  /** Null until the ad is made. 16:9 is null until its fill is. */
+  pictures: Record<AspectRatio, Picture | null> | null;
+  /** Its newest 16:9 job. Null when nobody has asked for one. */
+  fill: Fill | null;
   /** The ad this one and all its versions come from. Itself for a generated ad, null until that is made. */
   originalId: string | null;
   /** The original's name, for example "Ad 2". Null until it is made. */
