@@ -1,6 +1,7 @@
 "use client";
 
-import { Switcher, UIProvider } from "@clerk/nextjs/preview";
+import { useState } from "react";
+import { PortalProvider, Switcher, UIProvider } from "@clerk/nextjs/preview";
 import { cx } from "@/components/ui/cx";
 import { menuText } from "@/components/auth/team-text";
 
@@ -20,18 +21,30 @@ const AVATAR = "shrink-0 lg:[zoom:1.5]";
  */
 export function AccountMenu({ variant }: AccountMenuProps) {
   const sidebar = variant === "sidebar";
+  // Set once this is on the page, so only in the browser. Clerk's provider reads the clock, which cuts a prerender short.
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const placeholder = (
+    <span aria-hidden className={sidebar ? "block h-14 w-full rounded-md" : "block size-8 rounded-full bg-sand"} />
+  );
   return (
-    <UIProvider localization={menuText} profile={{ organizationProfileProps: { afterLeaveOrganizationUrl: "/" } }}>
-      <div className={cx("flex", sidebar ? ROW : AVATAR)}>
-        <Switcher
-          showTriggerLabel={sidebar}
-          triggerBadge={false}
-          afterSelectOrganizationUrl="/"
-          afterSelectPersonalUrl="/"
-          afterCreateOrganizationUrl="/"
-          fallback={<span aria-hidden className={sidebar ? "block h-14 w-full rounded-md" : "block size-9 rounded-full bg-sand lg:size-12"} />}
-        />
-      </div>
-    </UIProvider>
+    <div ref={setRow} className={cx("flex", sidebar ? ROW : AVATAR)}>
+      {row ? (
+        <UIProvider localization={menuText} profile={{ organizationProfileProps: { afterLeaveOrganizationUrl: "/" } }}>
+          {/* A modal <dialog> covers everything outside it, so in the phone drawer the menu has to open inside it. */}
+          <PortalProvider container={row.closest("dialog") ?? document.body}>
+            <Switcher
+              showTriggerLabel={sidebar}
+              triggerBadge={false}
+              afterSelectOrganizationUrl="/"
+              afterSelectPersonalUrl="/"
+              afterCreateOrganizationUrl="/"
+              fallback={placeholder}
+            />
+          </PortalProvider>
+        </UIProvider>
+      ) : (
+        placeholder
+      )}
+    </div>
   );
 }

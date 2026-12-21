@@ -1,5 +1,5 @@
 // The one Prisma client (AGENTS.md: "There is one client, in prisma/db.ts").
-// Queries live in lib/data/ and every one of them takes userId.
+// Queries live in lib/data/ and every one of them takes the session's Caller and filters by workspaceId.
 
 import postgres from "@prisma/orm-postgres/runtime";
 import { contractFromJson } from "@prisma/orm-postgres/static";

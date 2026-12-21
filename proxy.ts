@@ -1,7 +1,7 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 
 // The optimistic gate (prompts/03-auth.md). Every page except these sends a signed-out
-// visitor to /sign-in with a real 307, before anything renders. requireUserId() in
+// visitor to /sign-in with a real 307, before anything renders. requireWorkspace() in
 // lib/auth.ts is still the check that data access relies on.
 const PUBLIC_PATHS = ["/sign-in", "/sign-up", "/pricing"];
 

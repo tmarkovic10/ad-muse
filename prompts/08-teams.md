@@ -1,6 +1,6 @@
 # 08 · Teams
 
-Status: approved
+Status: done
 
 **Request:** Add teams with clerk organizations using the clerk skills. From the account menu, a user can create a team, invite people, accept invitations, and switch between personal and their teams. Everything they make belongs to whichever one is open in their session. Teammates see and continue the team's chats with each prompt showing who sent it, and chats from anywhere else are not found. Keep everyone's existing chats as their personal ones.
 
@@ -118,7 +118,7 @@ No design was attached. Everything uses existing tokens.
 - [x] 5. **Account menu:** `<Switcher />`, its theme and the "team" wording, landing on `/`. (check: create, invite, accept, switch and leave in the browser, and the sidebar and credits change without a manual reload)
 - [x] 6. **Senders:** `lib/data/authors.ts`, the view type, the bubble, and `/design-system`. (check: two members in one chat, and the "Teammate" fallback with Clerk's call forced to fail)
 - [x] 7. **Stale tab and not found:** the expected workspace, its message, and the new copy. (check: two tabs, two workspaces, and nothing saved in the wrong one)
-- [ ] 8. **The real images, documents and final checks:** update `docs/data-model.md`, then lint, typecheck and build. Remove the test users, the team and their rows.
+- [x] 8. **The real images, documents and final checks:** update `docs/data-model.md`, then lint, typecheck and build. Remove the test users, the team and their rows.
 
 ## Files
 
@@ -157,8 +157,24 @@ No design was attached. Everything uses existing tokens.
 
 ## Result
 
-Filled at close-out.
+Built in steps 1 to 8. The account menu creates teams, invites, accepts and switches. Every chat, photo, ad and usage count belongs to the account or team that is open, and team prompts show who sent them.
+
+- **Existing chats:** after the migration and again after cleanup, every row matches the backup (4 users, 14 chats, 26 messages, 31 assets, 29 generations, 5 usage months). Only `workspaceId` was added, equal to each row's `userId`.
+- **Checks on the real database:** `check:db` 34, `check:jobs` 28 ads, 19 versions and 17 teams, `check:uploads` 39, all passing.
+- **Browser, two Clerk test users:** create, invite, accept, switch, leave, remove, continue a teammate's chat with a real Background edit, and not found from the wrong side in both directions. A removed member lost the chat after 14 s.
+- **Real images: 1 of the 3 planned** (one Background, about 0.23 account credits). The prompt with 2 ads wasn't run, because the Image Generation add-on had 6 of 50 credits left and it needs 12.
+
+What differed from the plan:
+
+- **The menu renders only in the browser.** Clerk's preview provider reads the clock, which broke the prerender of `/design-system`.
+- **In the phone drawer, the menu opened behind the drawer** and couldn't be clicked. Clerk's `PortalProvider` now opens it inside the drawer's `<dialog>`, and `Sheet` no longer clips or keeps a `translate` once open.
+- **The stale-tab refusal was tested by changing the request,** because with two real tabs Clerk put the right cookie back before the request went out.
+- `withTimeout` moved to `lib/timeout.ts`, because the Clerk call uses it too.
+
+Not tested: a new chat or prompt with real ads in a team from the browser, and where a real emailed invitation link lands.
+
+One-pass prompt: "Add `workspaceId` (Clerk user id, or org id for a team) to Chat, Message, Asset and Generation, backfilled from `userId`, and rename `UsageMonth.userId` to it. Move the same-chat keys, idempotency keys and sidebar index to it, make `userId` the author with Restrict, and CHECK that a personal row is its owner's. `requireWorkspace()` returns `{ userId, workspaceId: orgId ?? userId }` from `auth()`, and every query filters by `workspaceId`. New-chat forms send the workspace they were drawn for, only to be compared. Use the preview `Switcher`, mounted in the browser, inside a `PortalProvider` when it sits in a `<dialog>`. Read sender names from Clerk with a timeout and a fallback."
 
 ## What we learned
 
-Filled at close-out.
+"Whose is it" and "who did it" look like one question while every account has one person. Split them into two columns and sharing is easy: access asks only the first, and history shows the second. The migration is then safe too, because for everything that already exists the two answers are the same.

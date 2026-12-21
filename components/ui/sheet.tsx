@@ -17,6 +17,7 @@ type SheetProps = {
 /**
  * A panel that slides in from the left, on a native modal <dialog>:
  * focus moves in and back, Esc closes it, and the page behind is inert.
+ * Menus and windows opened inside it may be wider than it, so it doesn't clip and has no translate once open.
  */
 export function Sheet({ open, onOpenChange, title, children, className }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -38,8 +39,8 @@ export function Sheet({ open, onOpenChange, title, children, className }: SheetP
         if (event.target === event.currentTarget) onOpenChange(false);
       }}
       className={cx(
-        "fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[85vw] max-w-90 bg-cream p-0 text-ink",
-        "-translate-x-full transition-[translate,display,overlay] transition-discrete duration-200 open:translate-x-0 starting:open:-translate-x-full",
+        "fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[85vw] max-w-90 overflow-visible bg-cream p-0 text-ink",
+        "-translate-x-full transition-[translate,display,overlay] transition-discrete duration-200 open:translate-none starting:open:-translate-x-full",
         "backdrop:bg-ink/40",
         className,
       )}
