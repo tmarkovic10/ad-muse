@@ -1,6 +1,6 @@
 # 09 · Headline, resize and download
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -115,9 +115,9 @@ Defaults:
 - [x] 2. `setHeadline` in `lib/data/` and `app/(studio)/actions.ts`, and `complete()` copies the headline to a new version. (check: `check:jobs -- versions`)
 - [x] 3. The fill job: `lib/actions/fill.ts`, `queueFill` in `transitions.ts`, `run.ts`, and `effects.ts` taking any AI transformation. The four functions refuse a fill's image. (check: a new part, `check:jobs -- fills`)
 - [x] 4. `getChat` returns each ad's shapes, headline and fill, plus `GET /api/fills/[jobId]` and the poll. (check: typecheck, and another user's job answers 404)
-- [ ] 5. The preview: the headline field, real shapes, the 16:9 states and Download. Also `/design-system`. (check: screenshots at 1440 px and 390 px)
-- [ ] 6. The 2 real fills, one of them on an ad with a headline. (check: the images, the rows and the credits)
-- [ ] 7. Update `docs/data-model.md`, then run every check, lint, typecheck and build.
+- [x] 5. The preview: the headline field, real shapes, the 16:9 states and Download. Also `/design-system`. (check: screenshots at 1440 px and 390 px)
+- [x] 6. The 2 real fills, one of them on an ad with a headline. (check: the images, the rows and the credits)
+- [x] 7. Update `docs/data-model.md`, then run every check, lint, typecheck and build.
 
 ## Files
 
@@ -156,4 +156,25 @@ Defaults:
 
 ## Result
 
+Built in steps 1 to 7. A headline, real crops, one stored 16:9 per ad version, and JPG downloads with readable names all work in the preview.
+
+- **Real fills: 2, as planned.** They took 13 s and 14 s, and both blend in well. A fast double press on the button made one job.
+- **The reuse claim holds.** After several headline changes, a reload and a download, Cloudinary lists one `gen_fill` result per ad, and the page has no AI URL in it.
+- **Downloads** were checked for both ads in all three shapes: JPG, 1024 × 1024, 1024 × 1280 and 1920 × 1080, for example `headphones-around-the-neck-of-gen-z-ad-1-16x9.jpg`.
+- The account stands at 2.46 of 25 credits.
+
+What differed from the plan:
+
+- **Cloudinary does not refuse text it can't draw.** The docs say an emoji fails with "Failed rendering text". On this account it answered 200 with a box, and so did Cyrillic, Chinese and Arabic. So `lib/actions/headline.ts` only allows characters we saw the font draw. The test draw before saving stays, for other refusals and outages.
+- **A word wider than the label disappears without an error.** The text size now follows the longest word (40 px at least), and a word that still can't fit is refused.
+- **The label's padding is a cream border** on the text layer. A background alone filled the whole wrap width, with no padding.
+
+Not tested: a fill that takes over 90 s, a real server crash during a fill (the database checks cover it with stand-ins), a blurred safety result, and a real edit of an ad with a headline (checked with stand-ins).
+
+Known limit: the label sits at the top, so on a close portrait a three-line headline covers part of the face. Letting the user pick top or bottom needs a column and a migration.
+
+One-pass prompt: "Draw `Asset.headline` with a signed `l_text` layer after the crop (sign the text encoded once, send it encoded twice), allow only characters Space Grotesk has, and size it by its longest word. 1:1 and 4:5 are `c_fill,g_auto`. 16:9 is one `fill` job per ad, keyed `<asset id>:fill`, stored at `generations/<id>` and never selected. Download is the same URL with `f_jpg/q_auto:best/fl_attachment:<name>`."
+
 ## What we learned
+
+Decide what to store by what it costs to make again. Text and crops are cheap, so they are only a URL and changing them is instant. The fill is expensive, so it is made once and everything cheap is drawn on top of it. And "200 OK" only says a picture came back, not that it is the right one, so look at the picture.
