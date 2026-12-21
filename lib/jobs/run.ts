@@ -11,6 +11,7 @@ import {
   type StoredResult,
 } from "@/lib/cloudinary/generation";
 import { effectUrl, requestEffect, storeEffect } from "@/lib/cloudinary/effects";
+import type { Caller } from "@/lib/data/types";
 import { db } from "@/prisma/db";
 import { claim, complete, fail, retriedId, saveTask } from "./transitions";
 
@@ -44,27 +45,27 @@ type Outcome = { image: StoredResult } | { failed: keyof typeof REASONS };
 
 type Attempt = { id: string; providerTaskId: string | null };
 
-async function loadJob(userId: string, jobId: string) {
-  return db.orm.public.Generation.where({ id: jobId, userId })
+async function loadJob(caller: Caller, jobId: string) {
+  return db.orm.public.Generation.where({ id: jobId, workspaceId: caller.workspaceId })
     .select("id", "chatId", "action", "idempotencyKey", "prompt")
     .include("sourceAsset", (asset) => asset.select("publicId", "cloudinaryAssetId"))
     .firstOrThrow();
 }
 
 /** The chat's product photo: its first upload. */
-async function productPhoto(userId: string, chatId: string) {
-  return db.orm.public.Asset.where({ chatId, userId, kind: "upload" })
+async function productPhoto(caller: Caller, chatId: string) {
+  return db.orm.public.Asset.where({ chatId, workspaceId: caller.workspaceId, kind: "upload" })
     .select("cloudinaryAssetId")
     .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
     .firstOrThrow();
 }
 
 /** The failed attempts a retry replaces, newest first. Empty for a first attempt. */
-async function earlierAttempts(userId: string, idempotencyKey: string): Promise<Attempt[]> {
+async function earlierAttempts(caller: Caller, idempotencyKey: string): Promise<Attempt[]> {
   const attempts: Attempt[] = [];
   let id = retriedId(idempotencyKey);
   while (id) {
-    const job = await db.orm.public.Generation.where({ id, userId }).select("id", "idempotencyKey", "providerTaskId").first();
+    const job = await db.orm.public.Generation.where({ id, workspaceId: caller.workspaceId }).select("id", "idempotencyKey", "providerTaskId").first();
     if (!job) break;
     attempts.push(job);
     id = retriedId(job.idempotencyKey);
@@ -136,12 +137,12 @@ async function makeEffect(jobId: string, sourcePublicId: string, effect: string,
   return { failed: "timeout" };
 }
 
-async function makeAd(userId: string, jobId: string): Promise<Outcome> {
+async function makeAd(caller: Caller, jobId: string): Promise<Outcome> {
   const deadline = Date.now() + DEADLINE_MS;
-  const job = await loadJob(userId, jobId);
+  const job = await loadJob(caller, jobId);
 
   // An earlier attempt may have finished after we gave up. It is already paid for, so use it.
-  const earlier = await earlierAttempts(userId, job.idempotencyKey);
+  const earlier = await earlierAttempts(caller, job.idempotencyKey);
   if (earlier.length > 0) {
     try {
       const image = await findImage(jobId, earlier);
@@ -168,31 +169,31 @@ async function makeAd(userId: string, jobId: string): Promise<Outcome> {
 
   // An edit starts from the ad, with the product photo beside it as the reference for the product.
   const images = [sourceAsset.cloudinaryAssetId];
-  if (action === "edit") images.push((await productPhoto(userId, job.chatId)).cloudinaryAssetId);
+  if (action === "edit") images.push((await productPhoto(caller, job.chatId)).cloudinaryAssetId);
   const started = await startGeneration(jobId, images, imageRequest(job.prompt));
   if (started.state === "refused") {
     return { failed: started.reason === "photo" && action === "edit" ? "source" : started.reason };
   }
   if (started.state === "unknown") return waitForImage(jobId, jobId, null, deadline);
-  await saveTask(userId, jobId, started.taskId);
+  await saveTask(caller, jobId, started.taskId);
   return waitForImage(jobId, jobId, started.taskId, deadline);
 }
 
 /** Takes one queued job to succeeded or failed. Never throws, because nothing is listening. */
-export async function runJob(userId: string, jobId: string): Promise<void> {
+export async function runJob(caller: Caller, jobId: string): Promise<void> {
   try {
-    if (!(await claim(userId, jobId))) return;
-    const outcome = await makeAd(userId, jobId);
-    if ("image" in outcome) await complete(userId, jobId, outcome.image);
-    else await fail(userId, jobId, REASONS[outcome.failed]);
+    if (!(await claim(caller, jobId))) return;
+    const outcome = await makeAd(caller, jobId);
+    if ("image" in outcome) await complete(caller, jobId, outcome.image);
+    else await fail(caller, jobId, REASONS[outcome.failed]);
   } catch (error) {
     // The job stays live, and recover() settles it from what is in Cloudinary.
     console.error("An ad job stopped:", error instanceof Error ? error.message : "unknown error");
   }
 }
 
-export async function runJobs(userId: string, jobIds: string[]): Promise<void> {
-  await Promise.all(jobIds.map((id) => runJob(userId, id)));
+export async function runJobs(caller: Caller, jobIds: string[]): Promise<void> {
+  await Promise.all(jobIds.map((id) => runJob(caller, id)));
 }
 
 type LiveJob = { id: string; status: string; createdAt: Date; startedAt: Date | null };
@@ -206,18 +207,18 @@ export function isStale(job: LiveJob, now = new Date()): boolean {
 const recovering = new Set<string>();
 
 /** Settles a job whose server stopped: uses its image if there is one, otherwise fails it. */
-export async function recover(userId: string, jobId: string): Promise<void> {
+export async function recover(caller: Caller, jobId: string): Promise<void> {
   if (recovering.has(jobId)) return;
   recovering.add(jobId);
   try {
-    const job = await db.orm.public.Generation.where({ id: jobId, userId })
+    const job = await db.orm.public.Generation.where({ id: jobId, workspaceId: caller.workspaceId })
       .select("id", "status", "createdAt", "startedAt", "idempotencyKey")
       .first();
     if (!job || !isStale(job)) return;
     const image =
-      job.status === "running" ? await findImage(jobId, await earlierAttempts(userId, job.idempotencyKey)) : null;
-    if (image) await complete(userId, jobId, image);
-    else await fail(userId, jobId, REASONS.stopped);
+      job.status === "running" ? await findImage(jobId, await earlierAttempts(caller, job.idempotencyKey)) : null;
+    if (image) await complete(caller, jobId, image);
+    else await fail(caller, jobId, REASONS.stopped);
   } catch (error) {
     // Cloudinary couldn't say, so leave it. The next look tries again.
     logUnreachable(error);

@@ -112,8 +112,8 @@ No design was attached. Everything uses existing tokens.
 ## Steps
 
 - [x] 1. **Rehearse the migration.** Edit the contract, `contract emit`, then `migration plan --name teams` with `--rename UsageMonth.userId:UsageMonth.workspaceId` and `--backfill` for the four new fields. Fill the transforms with `workspaceId = userId`, read the SQL, and apply it to a throwaway `npx create-db` database holding only sample rows seeded at `init`. (check: same row counts, every `workspaceId` equals `userId`, every CHECK and index is in the SQL)
-- [ ] 2. **Code for the new shape:** `requireWorkspace()`, `lib/data/`, `lib/jobs/`, upload folders, actions, the route, pages and the seed. (check: typecheck, and no `requireUserId` left)
-- [ ] 3. **Checks:** update `check:db`, `check:jobs` and `check:uploads`, and add a `teams` part to `check:jobs`. (check: all pass on the throwaway database)
+- [x] 2. **Code for the new shape:** `requireWorkspace()`, `lib/data/`, `lib/jobs/`, upload folders, actions, the route, pages and the seed. (check: typecheck, and no `requireUserId` left)
+- [x] 3. **Checks:** update `check:db`, `check:jobs` and `check:uploads`, and add a `teams` part to `check:jobs`. (check: all pass on the throwaway database)
 - [ ] 4. **Migrate the real database.** Stop the dev server, save all rows to a JSON file outside the repo, and run `db migrate`. (check: counts and ids match the backup, `migration status` is clean, and a signed-in user sees their old chats)
 - [ ] 5. **Account menu:** `<Switcher />`, its theme and the "team" wording, landing on `/`. (check: create, invite, accept, switch and leave in the browser, and the sidebar and credits change without a manual reload)
 - [ ] 6. **Senders:** `lib/data/authors.ts`, the view type, the bubble, and `/design-system`. (check: two members in one chat, and the "Teammate" fallback with Clerk's call forced to fail)

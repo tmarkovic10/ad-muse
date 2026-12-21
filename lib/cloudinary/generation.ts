@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { cloudinaryClient } from "./config";
-import { withTimeout } from "./timeout";
+import { withTimeout } from "@/lib/timeout";
 
 const START_TIMEOUT_MS = 30_000;
 const CALL_TIMEOUT_MS = 10_000;

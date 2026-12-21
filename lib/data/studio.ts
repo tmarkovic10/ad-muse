@@ -1,5 +1,6 @@
 // The studio's data functions, read from Postgres (prompts/04-database.md).
-// Every one takes userId and filters by it, so "not yours" and "not found" look the same (invariant 1).
+// Every one takes the caller and filters by their open workspace, so "not in this workspace" and
+// "not found" look the same (invariant 1). userId is only written, to say who made a row.
 // Rows are mapped to the view types in ./types, so components never see the database.
 
 import { z } from "zod";
@@ -22,6 +23,7 @@ import type {
   Ad,
   Asset,
   AdAction,
+  Caller,
   Chat,
   ChatSummary,
   EditInput,
@@ -77,9 +79,10 @@ const ACTION_NAMES: Record<Exclude<AdAction, "generate">, string> = {
 /** For messages saved before ads could be made (prompts/05-uploads.md). */
 const SAVED_REPLY = "Your photo and prompt are saved. Send a prompt to make ads.";
 
-/** The user's chats, most recently active first. The thumbnail is the chat's first upload. */
-export async function listChats(userId: string): Promise<ChatSummary[]> {
-  const chats = await db.orm.public.Chat.where({ userId })
+/** The open workspace's chats, most recently active first. The thumbnail is the chat's first upload. */
+export async function listChats(caller: Caller): Promise<ChatSummary[]> {
+  const { workspaceId } = caller;
+  const chats = await db.orm.public.Chat.where({ workspaceId })
     .select("id", "title", "updatedAt")
     .include("assets", (assets) =>
       assets
@@ -99,11 +102,11 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
   }));
 }
 
-/** One chat with its messages, or null when the id is malformed, unknown or another user's. */
-export async function getChat(userId: string, chatId: string): Promise<Chat | null> {
+/** One chat with its messages, or null when the id is malformed, unknown or in another workspace. */
+export async function getChat(caller: Caller, chatId: string): Promise<Chat | null> {
   if (!RowId.safeParse(chatId).success) return null;
 
-  const chat = await db.orm.public.Chat.where({ id: chatId, userId })
+  const chat = await db.orm.public.Chat.where({ id: chatId, workspaceId: caller.workspaceId })
     .include("assets", (assets) =>
       assets
         .where({ kind: "upload" })
@@ -133,6 +136,8 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
     view.push({
       id: message.id,
       role: "user",
+      authorId: message.userId,
+      sender: null,
       text: message.text ?? (action === "background" ? "Surprise me with a new background." : ""),
       label: action === "generate" ? null : [ACTION_NAMES[action], source?.name].filter(Boolean).join(" · "),
       createdAt: message.createdAt,
@@ -145,6 +150,8 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
         view.push({
           id: `${message.id}-reply`,
           role: "assistant",
+          authorId: null,
+          sender: null,
           text: SAVED_REPLY,
           label: null,
           createdAt: message.createdAt,
@@ -177,6 +184,8 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
     view.push({
       id: `${message.id}-reply`,
       role: "assistant",
+      authorId: null,
+      sender: null,
       text: replyText(status, ads, action),
       label: null,
       createdAt: message.createdAt,
@@ -194,9 +203,9 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
   };
 }
 
-/** This UTC month's generations used and allowed. Every user is on Free until billing. */
-export async function getUsage(userId: string): Promise<Usage> {
-  const row = await db.orm.public.UsageMonth.where({ userId, month: currentMonth() }).select("used").first();
+/** The workspace's generations used and allowed this UTC month. Everyone is on Free until billing. */
+export async function getUsage(caller: Caller): Promise<Usage> {
+  const row = await db.orm.public.UsageMonth.where({ workspaceId: caller.workspaceId, month: currentMonth() }).select("used").first();
   const plan = PLANS.free;
   return { plan: "free", used: row?.used ?? 0, limit: plan.generations, maxVariations: plan.variations };
 }
@@ -215,7 +224,7 @@ export function titleFromPrompt(prompt: string): string {
 
 /** Runs a send's transaction. A repeat of the same key returns the chat it was saved in. */
 async function saveOnce(
-  userId: string,
+  { workspaceId }: Caller,
   idempotencyKey: string,
   save: Parameters<typeof db.transaction<SendResult>>[0],
 ): Promise<SendResult> {
@@ -225,24 +234,26 @@ async function saveOnce(
     if (error instanceof AccountDeleted) return { ok: false, error: "account_deleted" };
     if (!isUniqueViolation(error)) throw error;
     // A double click trips the photo's unique id before the message's key, so any
-    // unique violation looks for this user's message first.
-    const sent = await db.orm.public.Message.where({ userId, idempotencyKey }).select("chatId").first();
+    // unique violation looks for this workspace's message first.
+    const sent = await db.orm.public.Message.where({ workspaceId, idempotencyKey }).select("chatId").first();
     return sent ? { ok: true, chatId: sent.chatId, jobIds: [] } : { ok: false, error: "photo_used" };
   }
 }
 
 /**
  * Saves a new chat with its photo, first prompt and waiting ads, all or nothing. Pass only a
- * photo that confirmUpload returned for this same user.
+ * photo that confirmUpload returned for this same caller.
  */
-export async function createChatWithPhoto(userId: string, photo: ConfirmedPhoto, input: SendInput): Promise<SendResult> {
-  return saveOnce(userId, input.idempotencyKey, async (tx) => {
+export async function createChatWithPhoto(caller: Caller, photo: ConfirmedPhoto, input: SendInput): Promise<SendResult> {
+  const { userId, workspaceId } = caller;
+  return saveOnce(caller, input.idempotencyKey, async (tx) => {
     await requireLiveUser(tx, userId);
-    const chat = await tx.orm.public.Chat.create({ userId, title: titleFromPrompt(input.prompt) });
-    const asset = await tx.orm.public.Asset.create({ chatId: chat.id, userId, kind: "upload", ...photo });
+    const chat = await tx.orm.public.Chat.create({ userId, workspaceId, title: titleFromPrompt(input.prompt) });
+    const asset = await tx.orm.public.Asset.create({ chatId: chat.id, userId, workspaceId, kind: "upload", ...photo });
     const message = await tx.orm.public.Message.create({
       chatId: chat.id,
       userId,
+      workspaceId,
       action: "generate",
       text: input.prompt,
       photoAssetId: asset.id,
@@ -254,10 +265,11 @@ export async function createChatWithPhoto(userId: string, photo: ConfirmedPhoto,
 }
 
 /** Saves a prompt in a chat with its waiting ads, made from the chat's product photo. */
-export async function sendInChat(userId: string, chatId: string, input: SendInput): Promise<SendResult> {
+export async function sendInChat(caller: Caller, chatId: string, input: SendInput): Promise<SendResult> {
+  const { userId, workspaceId } = caller;
   if (!RowId.safeParse(chatId).success) return { ok: false, error: "not_found" };
-  return saveOnce(userId, input.idempotencyKey, async (tx) => {
-    const photo = await tx.orm.public.Asset.where({ chatId, userId, kind: "upload" })
+  return saveOnce(caller, input.idempotencyKey, async (tx) => {
+    const photo = await tx.orm.public.Asset.where({ chatId, workspaceId, kind: "upload" })
       .select("id")
       .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
       .first();
@@ -266,13 +278,14 @@ export async function sendInChat(userId: string, chatId: string, input: SendInpu
     const message = await tx.orm.public.Message.create({
       chatId,
       userId,
+      workspaceId,
       action: "generate",
       text: input.prompt,
       idempotencyKey: input.idempotencyKey,
     });
     const jobIds = await queueAds(tx, { ...message, text: input.prompt }, photo.id);
     // Nothing selected, so the preview shows the new ads and the first to finish is picked.
-    await tx.orm.public.Chat.where({ id: chatId, userId }).updateAll({ selectedAssetId: null, updatedAt: new Date() });
+    await tx.orm.public.Chat.where({ id: chatId, workspaceId }).updateAll({ selectedAssetId: null, updatedAt: new Date() });
     return { ok: true, chatId, jobIds };
   });
 }
@@ -281,15 +294,16 @@ export async function sendInChat(userId: string, chatId: string, input: SendInpu
  * Saves an edit of one ad in the chat with its waiting job. The ad must be a finished one in this
  * same chat. It stays selected while the new version is made, so complete() can move on from it.
  */
-export async function editInChat(userId: string, chatId: string, input: EditInput): Promise<SendResult> {
+export async function editInChat(caller: Caller, chatId: string, input: EditInput): Promise<SendResult> {
+  const { userId, workspaceId } = caller;
   const { action, sourceAssetId, idempotencyKey } = input;
   if (!RowId.safeParse(chatId).success) return { ok: false, error: "not_found" };
   if (!RowId.safeParse(sourceAssetId).success) return { ok: false, error: "ad_not_found" };
   const prompt = editInstruction(action, input.prompt);
   if (!prompt) return { ok: false, error: "nothing_to_remove" };
 
-  return saveOnce(userId, idempotencyKey, async (tx) => {
-    const source = await tx.orm.public.Asset.where({ id: sourceAssetId, chatId, userId, kind: "result" })
+  return saveOnce(caller, idempotencyKey, async (tx) => {
+    const source = await tx.orm.public.Asset.where({ id: sourceAssetId, chatId, workspaceId, kind: "result" })
       .select("id")
       .include("generation", (job) => job.select("direction"))
       .first();
@@ -298,6 +312,7 @@ export async function editInChat(userId: string, chatId: string, input: EditInpu
     const message = await tx.orm.public.Message.create({
       chatId,
       userId,
+      workspaceId,
       action,
       text: input.prompt || null,
       sourceAssetId,
@@ -305,7 +320,7 @@ export async function editInChat(userId: string, chatId: string, input: EditInpu
     });
     const direction = source.generation?.direction ?? null;
     const jobId = await queueEdit(tx, message, { action, sourceAssetId, prompt, direction });
-    await tx.orm.public.Chat.where({ id: chatId, userId }).updateAll({
+    await tx.orm.public.Chat.where({ id: chatId, workspaceId }).updateAll({
       selectedAssetId: sourceAssetId,
       updatedAt: new Date(),
     });
@@ -313,18 +328,19 @@ export async function editInChat(userId: string, chatId: string, input: EditInpu
   });
 }
 
-/** Shows another version. False when the chat or the ad is unknown, another user's or in another chat. */
-export async function selectAsset(userId: string, chatId: string, assetId: string): Promise<boolean> {
+/** Shows another version. False when the chat or the ad is unknown, in another chat or in another workspace. */
+export async function selectAsset(caller: Caller, chatId: string, assetId: string): Promise<boolean> {
+  const { workspaceId } = caller;
   if (!RowId.safeParse(chatId).success || !RowId.safeParse(assetId).success) return false;
-  const ad = await db.orm.public.Asset.where({ id: assetId, chatId, userId, kind: "result" }).select("id").first();
+  const ad = await db.orm.public.Asset.where({ id: assetId, chatId, workspaceId, kind: "result" }).select("id").first();
   if (!ad) return false;
-  return (await db.orm.public.Chat.where({ id: chatId, userId }).updateAndCount({ selectedAssetId: ad.id })) === 1;
+  return (await db.orm.public.Chat.where({ id: chatId, workspaceId }).updateAndCount({ selectedAssetId: ad.id })) === 1;
 }
 
-/** The state of one message's ads, for the studio's poll. Null when unknown or another user's. */
-export async function getAdStates(userId: string, messageId: string) {
+/** The state of one message's ads, for the studio's poll. Null when unknown or in another workspace. */
+export async function getAdStates(caller: Caller, messageId: string) {
   if (!RowId.safeParse(messageId).success) return null;
-  const message = await db.orm.public.Message.where({ id: messageId, userId })
+  const message = await db.orm.public.Message.where({ id: messageId, workspaceId: caller.workspaceId })
     .select("id")
     .include("generations", (jobs) => jobs.select("id", "idempotencyKey", "status", "createdAt", "startedAt"))
     .first();

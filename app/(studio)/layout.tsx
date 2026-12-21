@@ -6,24 +6,24 @@ import { ChatsDrawer } from "@/components/studio/chats-drawer";
 import { DrawerSkeleton, HeaderSkeleton, SidebarSkeleton } from "@/components/studio/skeletons";
 import { AccountMenu } from "@/components/studio/account-menu";
 import { StudioShell } from "@/components/studio/studio-shell";
-import { requireUserId } from "@/lib/auth";
+import { requireWorkspace } from "@/lib/auth";
 import { getUsage, listChats } from "@/lib/data/studio";
 
 // The layout itself stays synchronous so the frame renders at once. Each part that
-// reads user data starts with requireUserId() and streams in behind its own Suspense.
+// reads user data starts with requireWorkspace() and streams in behind its own Suspense.
 
 /** One chat list per request, shared by the sidebar and the phone drawer. */
 const loadChats = cache(async () => {
-  const userId = await requireUserId();
-  const chats = await listChats(userId);
+  const caller = await requireWorkspace();
+  const chats = await listChats(caller);
   return { chats, now: new Date() };
 });
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75 } as const;
 
 async function Header() {
-  const userId = await requireUserId();
-  const usage = await getUsage(userId);
+  const caller = await requireWorkspace();
+  const usage = await getUsage(caller);
   return (
     <TopNav
       credits={Math.max(usage.limit - usage.used, 0)}

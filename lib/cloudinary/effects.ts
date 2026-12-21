@@ -5,7 +5,7 @@
 
 import { cloudinaryClient } from "./config";
 import { claimResult, resultPublicId, toResult, type RefusalReason, type StoredResult } from "./generation";
-import { withTimeout } from "./timeout";
+import { withTimeout } from "@/lib/timeout";
 
 const STORE_TIMEOUT_MS = 30_000;
 

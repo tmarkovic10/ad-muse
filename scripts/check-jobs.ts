@@ -1,8 +1,9 @@
 // npm run check:jobs
 // Proves ad jobs and edits hold up under races, repeats, other users and crashes
-// (prompts/06-first-real-ads.md, prompts/07-edit-ads.md).
+// (prompts/06-first-real-ads.md, prompts/07-edit-ads.md), and that a team shares its chats and nobody else
+// sees them (prompts/08-teams.md).
 // It makes no AI images: finished images are small stand-ins it uploads itself. It writes real rows
-// for two throwaway users, then deletes exactly those rows and files.
+// for throwaway users and a team, then deletes exactly those rows and files.
 
 import "dotenv/config";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -10,15 +11,20 @@ import { cloudinaryClient } from "../lib/cloudinary/config";
 import { claimResult, generationCredits, resultPublicId, type StoredResult } from "../lib/cloudinary/generation";
 import { storeEffect } from "../lib/cloudinary/effects";
 import { signedImageUrl } from "../lib/cloudinary/urls";
-import { createChatWithPhoto, editInChat, getAdStates, getChat, getUsage, selectAsset, sendInChat } from "../lib/data/studio";
-import type { EditInput } from "../lib/data/types";
+import { createChatWithPhoto, editInChat, getAdStates, getChat, getUsage, listChats, selectAsset, sendInChat } from "../lib/data/studio";
+import type { Caller, EditInput } from "../lib/data/types";
 import { recover, runJob } from "../lib/jobs/run";
 import { claim, complete, fail, queueRetry } from "../lib/jobs/transitions";
 import { db } from "../prisma/db";
 
 const run = randomBytes(4).toString("hex");
-const A = `user_check_${run}_a`;
-const B = `user_check_${run}_b`;
+const personal = (name: string): Caller => ({ userId: `user_check_${run}_${name}`, workspaceId: `user_check_${run}_${name}` });
+const A = personal("a");
+const B = personal("b");
+/** A and C are in one team. Each is only in it while it is open in their session. */
+const TEAM = `org_check_${run}_t`;
+const inTeam = (caller: Caller): Caller => ({ userId: caller.userId, workspaceId: TEAM });
+const C = personal("c");
 const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 let failures = 0;
@@ -82,8 +88,8 @@ async function finish(jobId: string) {
 const age = (id: string) =>
   db.orm.public.Generation.where({ id }).updateAll({ startedAt: new Date(Date.now() - 10 * 60_000) });
 
-/** A new chat for A, with a photo that only exists in the database. */
-async function newChat(name: string) {
+/** A new chat, with a photo that only exists in the database. */
+async function newChat(name: string, caller = A) {
   const photo = {
     publicId: `check-jobs/${run}-${name}`,
     cloudinaryAssetId: `check-jobs-${run}-${name}`,
@@ -92,7 +98,7 @@ async function newChat(name: string) {
     bytes: 100,
     format: "png" as const,
   };
-  const chat = await createChatWithPhoto(A, photo, { prompt: "Check jobs", idempotencyKey: randomUUID() });
+  const chat = await createChatWithPhoto(caller, photo, { prompt: "Check jobs", idempotencyKey: randomUUID() });
   if (!chat.ok) throw new Error(chat.error);
   chat.jobIds.forEach((id) => jobs.add(id));
   return chat;
@@ -111,7 +117,7 @@ async function adChecks() {
   const sends = await five(() => sendInChat(A, chatId, { prompt: "Check jobs", idempotencyKey: key }));
   const started = sends.flatMap((s) => (s.ok ? s.jobIds : []));
   started.forEach((id) => jobs.add(id));
-  const messages = await db.orm.public.Message.where({ userId: A, idempotencyKey: key }).all();
+  const messages = await db.orm.public.Message.where({ workspaceId: A.workspaceId, idempotencyKey: key }).all();
   report(sends.every((s) => s.ok) && messages.length === 1 && started.length === 2, "five sends at once with one key make one message and 2 jobs", `${messages.length} and ${started.length}`);
 
   console.log("\nStatus only moves forward, once");
@@ -194,7 +200,7 @@ async function adChecks() {
   const intrude = await sendInChat(B, chatId, { prompt: "hi", idempotencyKey: randomUUID() });
   report(!intrude.ok && intrude.error === "not_found", "B can't send in A's chat");
   report(!(await claim(B, missing)) && !(await fail(B, s1, "x")), "B can't move A's jobs");
-  report((await db.orm.public.User.where({ id: B }).first()) === null, "and no rows were made for B");
+  report((await db.orm.public.User.where({ id: B.userId }).first()) === null, "and no rows were made for B");
 }
 
 async function versionChecks() {
@@ -254,11 +260,11 @@ async function versionChecks() {
 
   const nothing = await editInChat(A, chatId, { action: "remove", prompt: " ,; ", sourceAssetId: base.id, idempotencyKey: randomUUID() });
   report(!nothing.ok && nothing.error === "nothing_to_remove", "removing nothing is refused");
-  const uploadId = (await db.orm.public.Asset.where({ userId: A, kind: "upload" }).firstOrThrow()).id;
+  const uploadId = (await db.orm.public.Asset.where({ workspaceId: A.workspaceId, kind: "upload" }).firstOrThrow()).id;
   const other = await newChat("2");
-  const count = async () => (await db.orm.public.Message.where({ userId: A }).all()).length;
+  const count = async () => (await db.orm.public.Message.where({ workspaceId: A.workspaceId }).all()).length;
   const before = await count();
-  const attempt = (user: string, chat: string, source: string) =>
+  const attempt = (user: Caller, chat: string, source: string) =>
     editInChat(user, chat, { action: "edit", prompt: "x", sourceAssetId: source, idempotencyKey: randomUUID() });
   const refusals = await Promise.all([attempt(A, chatId, uploadId), attempt(A, other.chatId, base.id), attempt(B, chatId, base.id), attempt(A, chatId, randomUUID())]);
   report(refusals.every((x) => !x.ok && x.error === "ad_not_found") && (await count()) === before, "a photo, another chat's ad, another user's ad and an unknown id are all refused the same way, and nothing is saved");
@@ -267,9 +273,74 @@ async function versionChecks() {
   report(!(await queueRetry(B, scene)).ok, "B can't retry A's edit");
 }
 
-const PARTS = { ads: adChecks, versions: versionChecks };
+async function teamChecks() {
+  console.log("\nA team's chat");
+  const [aTeam, cTeam] = [inTeam(A), inTeam(C)];
+  const mine = await newChat("4");
+  const { chatId, jobIds } = await newChat("5", aTeam);
+  const chat = await db.orm.public.Chat.where({ id: chatId }).firstOrThrow();
+  report(chat.workspaceId === TEAM && chat.userId === A.userId, "a chat made with the team open is the team's, made by A");
+  const lists = await Promise.all([aTeam, cTeam, A, B, C].map(listChats));
+  const ids = lists.map((list) => list.map((c) => c.id).join());
+  report(ids.join("|") === [chatId, chatId, mine.chatId, "", ""].join("|"), "it is listed for both members in the team, and in nobody's personal account");
 
-/** Runs every part, or only the one named: npm run check:jobs -- versions. Two runs can't meet each other's rows. */
+  const continued = await sendInChat(cTeam, chatId, { prompt: "From C", idempotencyKey: randomUUID() });
+  if (!continued.ok) throw new Error(continued.error);
+  continued.jobIds.forEach((id) => jobs.add(id));
+  const sent = await db.orm.public.Message.where({ chatId }).orderBy((m) => m.createdAt.asc()).all();
+  report(sent.map((m) => `${m.userId} ${m.workspaceId}`).join() === [`${A.userId} ${TEAM}`, `${C.userId} ${TEAM}`].join(), "C continues it, and each prompt keeps who sent it");
+  const senders = (await getChat(aTeam, chatId))?.messages.filter((m) => m.role === "user").map((m) => m.authorId);
+  report(senders?.join() === [A.userId, C.userId].join(), "and the chat says so");
+
+  console.log("\nTeammates share jobs, versions and retries");
+  const [one, two] = jobIds as [string, string];
+  await claim(cTeam, one);
+  await complete(cTeam, one, fakeResult(one));
+  const ad = await db.orm.public.Asset.where({ generationId: one }).firstOrThrow();
+  report(ad.workspaceId === TEAM && ad.userId === A.userId, "an ad A asked for stays A's work, whoever's request finishes it");
+  report((await selectAsset(cTeam, chatId, ad.id)) && (await getChat(aTeam, chatId))?.selectedAssetId === ad.id, "C's pick shows for A");
+  const edited = await editInChat(cTeam, chatId, { action: "edit", prompt: "Darker", sourceAssetId: ad.id, idempotencyKey: randomUUID() });
+  report(edited.ok, "C can edit A's ad");
+  if (edited.ok) edited.jobIds.forEach((id) => jobs.add(id));
+  await fail(aTeam, two, "check");
+  const retries = await Promise.all(Array.from({ length: 10 }, (_, i) => queueRetry(i % 2 ? aTeam : cTeam, two)));
+  const made = retries.flatMap((r) => (r.ok && r.jobId ? [r.jobId] : []));
+  made.forEach((id) => jobs.add(id));
+  report(retries.every((r) => r.ok) && made.length === 1, "A and C retry one failed ad ten times at once and one job is made", made.length);
+
+  console.log("\nOutside the team");
+  const messageId = sent[0]!.id;
+  // A failed ad, so a retry is refused for who asks and not for its state.
+  const spare = continued.jobIds[0]!;
+  await fail(cTeam, spare, "check");
+  const before = (await db.orm.public.Generation.where({ chatId }).all()).length;
+  for (const [name, caller] of [["A with personal open", A], ["C with personal open", C], ["an outsider", B]] as const) {
+    const key = () => randomUUID();
+    const [real, unknown] = await Promise.all(
+      ([[chatId, messageId, ad.id, spare], [key(), key(), key(), key()]] as const).map(async ([c, m, a, j]) => [
+        await getChat(caller, c),
+        await getAdStates(caller, m),
+        await sendInChat(caller, c, { prompt: "x", idempotencyKey: key() }),
+        await editInChat(caller, c, { action: "edit", prompt: "x", sourceAssetId: a, idempotencyKey: key() }),
+        await selectAsset(caller, c, a),
+        await queueRetry(caller, j),
+        await claim(caller, continued.jobIds[1]!),
+      ]),
+    );
+    const refusedAll = real?.every((r) => r === null || r === false || (typeof r === "object" && "ok" in r && !r.ok));
+    report(Boolean(refusedAll) && JSON.stringify(real) === JSON.stringify(unknown), `${name} can't read, poll, send, edit, select, retry or run in it, and it looks like an unknown id`);
+  }
+  report((await getChat(aTeam, mine.chatId)) === null, "A's personal chat isn't found with the team open");
+  report((await db.orm.public.Generation.where({ chatId }).all()).length === before, "and nothing was written");
+
+  console.log("\nUsage");
+  const months = await db.orm.public.UsageMonth.where((m) => m.workspaceId.in([TEAM, A.workspaceId, C.workspaceId])).all();
+  report(months.map((m) => m.workspaceId).sort().join() === [TEAM, A.workspaceId].sort().join(), "the team and A's personal account have their own counters, and C's has none");
+}
+
+const PARTS = { ads: adChecks, versions: versionChecks, teams: teamChecks };
+
+/** Runs every part, or only the one named: npm run check:jobs -- versions. Several runs can't meet each other's rows. */
 async function checks() {
   const only = process.argv[2];
   const chosen = Object.entries(PARTS).filter(([name]) => !only || name === only);
@@ -293,8 +364,11 @@ async function cleanUp() {
     const rest = (await cloudinary.api.resources_by_ids(ids, { type, resource_type: "image" })) as { resources: unknown[] };
     left += rest.resources.length;
   }
-  for (const id of [A, B]) await db.orm.public.User.where({ id }).deleteAll();
-  const rows = await db.orm.public.Generation.where({ userId: A }).all();
+  const workspaces = [A.workspaceId, B.workspaceId, C.workspaceId, TEAM];
+  await db.orm.public.Chat.where((chat) => chat.workspaceId.in(workspaces)).deleteAll();
+  await db.orm.public.UsageMonth.where((month) => month.workspaceId.in(workspaces)).deleteAll();
+  await db.orm.public.User.where((user) => user.id.in([A.userId, B.userId, C.userId])).deleteAll();
+  const rows = await db.orm.public.Generation.where((job) => job.workspaceId.in(workspaces)).all();
   console.log("\nClean up");
   report(left === 0 && rows.length === 0, "every test file and row is gone");
 }

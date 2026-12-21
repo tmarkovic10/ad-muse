@@ -4,7 +4,7 @@ export class TimeoutError extends Error {}
 export async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TimeoutError(`Cloudinary didn't answer within ${ms} ms.`)), ms);
+    timer = setTimeout(() => reject(new TimeoutError(`No answer within ${ms} ms.`)), ms);
   });
   try {
     return await Promise.race([work, timeout]);

@@ -1,10 +1,12 @@
 // Every change to a Generation row (docs/data-model.md §4). Status only moves forward, and each
-// move is a compare and set: 0 rows changed means someone else did it (invariant 4).
+// move is a compare and set: 0 rows changed means someone else did it (invariant 4). Rows are found by
+// workspace, so any teammate can retry or settle a job.
 // Nothing here calls the network (invariant 5), and nothing is charged until billing is built.
 
 import { EDIT_COST, type EditAction } from "@/lib/actions/edit";
 import { AD_COST, adPrompts } from "@/lib/actions/generate";
 import type { StoredResult } from "@/lib/cloudinary/generation";
+import type { Caller } from "@/lib/data/types";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
 
@@ -31,9 +33,9 @@ export async function requireLiveUser(tx: Tx, userId: string) {
 }
 
 /** A job needs its month's row to exist (a foreign key). used stays as it is. */
-async function openMonth(tx: Tx, userId: string) {
+async function openMonth(tx: Tx, workspaceId: string) {
   const month = currentMonth();
-  await tx.orm.public.UsageMonth.upsert({ create: { userId, month, used: 0 }, update: {} });
+  await tx.orm.public.UsageMonth.upsert({ create: { workspaceId, month, used: 0 }, update: {} });
   return month;
 }
 
@@ -66,15 +68,16 @@ export function currentAttempts<T extends { id: string; idempotencyKey: string }
 /** Queues a message's ads, inside the transaction that saves the message. Returns the job ids. */
 export async function queueAds(
   tx: Tx,
-  message: { id: string; chatId: string; userId: string; text: string; idempotencyKey: string },
+  message: { id: string; chatId: string; userId: string; workspaceId: string; text: string; idempotencyKey: string },
   photoId: string,
 ): Promise<string[]> {
-  const usageMonth = await openMonth(tx, message.userId);
+  const usageMonth = await openMonth(tx, message.workspaceId);
   const ids: string[] = [];
   for (const [index, prompt] of adPrompts(message.text).entries()) {
     const job = await tx.orm.public.Generation.create({
       chatId: message.chatId,
       userId: message.userId,
+    workspaceId: message.workspaceId,
       messageId: message.id,
       action: "generate",
       sourceAssetId: photoId,
@@ -92,13 +95,14 @@ export async function queueAds(
 /** Queues one edit of one ad, inside the transaction that saves its message. Returns the job id. */
 export async function queueEdit(
   tx: Tx,
-  message: { id: string; chatId: string; userId: string; idempotencyKey: string },
+  message: { id: string; chatId: string; userId: string; workspaceId: string; idempotencyKey: string },
   edit: { action: EditAction; sourceAssetId: string; prompt: string; direction: string | null },
 ): Promise<string> {
-  const usageMonth = await openMonth(tx, message.userId);
+  const usageMonth = await openMonth(tx, message.workspaceId);
   const job = await tx.orm.public.Generation.create({
     chatId: message.chatId,
     userId: message.userId,
+    workspaceId: message.workspaceId,
     messageId: message.id,
     ...edit,
     status: "queued",
@@ -116,21 +120,23 @@ export type RetryResult = { ok: true; jobId: string | null } | { ok: false; erro
 
 /**
  * Queues one new job in place of a failed one, which stays as it is. jobId is null when the
- * retry already exists, so pressing twice starts one. Not yours, unknown and not failed look the same.
+ * retry already exists, so pressing twice, or two teammates pressing, starts one. Not yours, unknown and not failed look the same.
  */
-export async function queueRetry(userId: string, failedId: string): Promise<RetryResult> {
+export async function queueRetry(caller: Caller, failedId: string): Promise<RetryResult> {
+  const { userId, workspaceId } = caller;
   try {
     return await db.transaction(async (tx): Promise<RetryResult> => {
-      const failed = await tx.orm.public.Generation.where({ id: failedId, userId, status: "failed" })
+      const failed = await tx.orm.public.Generation.where({ id: failedId, workspaceId, status: "failed" })
         .where((job) => job.action.in([...RETRYABLE]))
         .include("message", (message) => message.select("text"))
         .first();
       if (!failed) return { ok: false, error: "not_found" };
       await requireLiveUser(tx, userId);
-      const usageMonth = await openMonth(tx, userId);
+      const usageMonth = await openMonth(tx, workspaceId);
       const job = await tx.orm.public.Generation.create({
         chatId: failed.chatId,
         userId,
+        workspaceId,
         messageId: failed.messageId,
         action: failed.action,
         sourceAssetId: failed.sourceAssetId,
@@ -142,7 +148,7 @@ export async function queueRetry(userId: string, failedId: string): Promise<Retr
         prompt: failed.prompt ?? adPrompts(failed.message?.text ?? "A clean studio ad.")[0],
         direction: failed.direction,
       });
-      await tx.orm.public.Chat.where({ id: failed.chatId, userId }).updateAll({ updatedAt: new Date() });
+      await tx.orm.public.Chat.where({ id: failed.chatId, workspaceId }).updateAll({ updatedAt: new Date() });
       return { ok: true, jobId: job.id };
     });
   } catch (error) {
@@ -152,12 +158,14 @@ export async function queueRetry(userId: string, failedId: string): Promise<Retr
   }
 }
 
-/** queued → running. False means someone else has it, or the account is being deleted. */
-export async function claim(userId: string, jobId: string): Promise<boolean> {
+/** queued → running. False means someone else has it, or the account that asked for it is being deleted. */
+export async function claim(caller: Caller, jobId: string): Promise<boolean> {
+  const { workspaceId } = caller;
   return db.transaction(async (tx) => {
-    const user = await tx.orm.public.User.where({ id: userId }).select("deletedAt").first();
+    const job = await tx.orm.public.Generation.where({ id: jobId, workspaceId }).select("userId").first();
+    const user = job && (await tx.orm.public.User.where({ id: job.userId }).select("deletedAt").first());
     if (!user || user.deletedAt) return false;
-    const changed = await tx.orm.public.Generation.where({ id: jobId, userId, status: "queued" }).updateAndCount({
+    const changed = await tx.orm.public.Generation.where({ id: jobId, workspaceId, status: "queued" }).updateAndCount({
       status: "running",
       startedAt: new Date(),
     });
@@ -165,31 +173,35 @@ export async function claim(userId: string, jobId: string): Promise<boolean> {
   });
 }
 
-export async function saveTask(userId: string, jobId: string, providerTaskId: string) {
-  await db.orm.public.Generation.where({ id: jobId, userId, status: "running" }).updateAll({ providerTaskId });
+export async function saveTask(caller: Caller, jobId: string, providerTaskId: string) {
+  await db.orm.public.Generation.where({ id: jobId, workspaceId: caller.workspaceId, status: "running" }).updateAll({ providerTaskId });
 }
 
 /**
  * running → succeeded, with its image row. It is selected only if the chat still shows the image
  * it was made from, or nothing. A pick the user made meanwhile stays.
  */
-export async function complete(userId: string, jobId: string, result: StoredResult): Promise<boolean> {
+export async function complete(caller: Caller, jobId: string, result: StoredResult): Promise<boolean> {
+  const { workspaceId } = caller;
   return db.transaction(async (tx) => {
-    const changed = await tx.orm.public.Generation.where({ id: jobId, userId, status: "running" }).updateAndCount({
+    const changed = await tx.orm.public.Generation.where({ id: jobId, workspaceId, status: "running" }).updateAndCount({
       status: "succeeded",
       finishedAt: new Date(),
     });
     if (changed === 0) return false;
-    const job = await tx.orm.public.Generation.where({ id: jobId, userId }).select("chatId", "sourceAssetId").firstOrThrow();
+    const job = await tx.orm.public.Generation.where({ id: jobId, workspaceId })
+      .select("chatId", "sourceAssetId", "userId")
+      .firstOrThrow();
     const asset = await tx.orm.public.Asset.create({
       chatId: job.chatId,
-      userId,
+      workspaceId,
+      userId: job.userId,
       kind: "result",
       parentId: job.sourceAssetId,
       generationId: jobId,
       ...result,
     });
-    await tx.orm.public.Chat.where({ id: job.chatId, userId })
+    await tx.orm.public.Chat.where({ id: job.chatId, workspaceId })
       .where((chat) => or(chat.selectedAssetId.isNull(), chat.selectedAssetId.eq(job.sourceAssetId)))
       .updateAll({ selectedAssetId: asset.id });
     return true;
@@ -197,8 +209,8 @@ export async function complete(userId: string, jobId: string, result: StoredResu
 }
 
 /** queued or running → failed, with the reason the user sees. */
-export async function fail(userId: string, jobId: string, reason: string): Promise<boolean> {
-  const changed = await db.orm.public.Generation.where({ id: jobId, userId })
+export async function fail(caller: Caller, jobId: string, reason: string): Promise<boolean> {
+  const changed = await db.orm.public.Generation.where({ id: jobId, workspaceId: caller.workspaceId })
     .where((job) => job.status.in(["queued", "running"]))
     .updateAndCount({ status: "failed", error: reason, finishedAt: new Date() });
   return changed === 1;

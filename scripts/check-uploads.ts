@@ -16,6 +16,8 @@ import { createChatWithPhoto, getChat, listChats } from "../lib/data/studio";
 const run = randomBytes(4).toString("hex");
 const A = `user_check_${run}_a`;
 const B = `user_check_${run}_b`;
+const T = `org_check_${run}_t`;
+const personal = (id: string) => ({ userId: id, workspaceId: id });
 
 let failures = 0;
 /** Every address this run may have created, as [type, public id]. */
@@ -164,21 +166,29 @@ async function checks() {
   report(!path.ok && path.error === "photo_not_found", "B can't reach A's photo with a path as the id");
   if (!before.ok) return;
 
+  console.log("\nTeams");
+  const uploadT = signUpload(T);
+  const sentT = await send(uploadT, photoA);
+  report(sentT.status === 200 && uploadT.fields.public_id === `teams/${T}/uploads/${uploadT.uploadId}`, "a team's photo goes to the team's own folder", String(sentT.status));
+  report((await confirmUpload(T, uploadT.uploadId)).ok, "the team can confirm it");
+  const outside = await confirmUpload(A, uploadT.uploadId);
+  report(JSON.stringify(outside) === JSON.stringify(missing), "a personal account can't, and it looks like an unknown id");
+
   const input = { prompt: "Check uploads", idempotencyKey: randomUUID() };
-  const sends = await Promise.all(Array.from({ length: 5 }, () => createChatWithPhoto(A, before.photo, input)));
+  const sends = await Promise.all(Array.from({ length: 5 }, () => createChatWithPhoto(personal(A), before.photo, input)));
   const chatIds = new Set(sends.map((s) => (s.ok ? s.chatId : s.error)));
-  const chats = await listChats(A);
+  const chats = await listChats(personal(A));
   report(sends.every((s) => s.ok) && chatIds.size === 1 && chats.length === 1, "five sends at once with one key make one chat", `${chats.length} chat`);
 
   const chatId = chats[0]?.id ?? "";
-  const mine = await getChat(A, chatId);
+  const mine = await getChat(personal(A), chatId);
   const shown = mine?.messages[0]?.photo?.url ?? "";
   report(shown === signedThumb, "A's chat shows the photo through a signed URL");
-  report((await getChat(B, chatId)) === null && (await listChats(B)).length === 0, "B can't read A's chat or see it listed");
+  report((await getChat(personal(B), chatId)) === null && (await listChats(personal(B))).length === 0, "B can't read A's chat or see it listed");
 
-  const again = await createChatWithPhoto(A, before.photo, { ...input, idempotencyKey: randomUUID() });
+  const again = await createChatWithPhoto(personal(A), before.photo, { ...input, idempotencyKey: randomUUID() });
   report(!again.ok && again.error === "photo_used", "a used photo can't start a second chat");
-  const stolen = await createChatWithPhoto(B, before.photo, input);
+  const stolen = await createChatWithPhoto(personal(B), before.photo, input);
   report(
     !stolen.ok && (await db.orm.public.User.where({ id: B }).first()) === null,
     "even past the check, B can't save A's photo or reuse A's key, and no rows are left",
@@ -213,11 +223,15 @@ async function cleanUp() {
     left.push(...rest.resources.map((r) => r.public_id));
   }
   // The now empty folders of this run.
-  for (const folder of [`users/${A}/uploads`, `users/${A}`, `users/${B}/uploads`, `users/${B}`, "check-uploads"]) {
+  for (const folder of [`users/${A}/uploads`, `users/${A}`, `users/${B}/uploads`, `users/${B}`, `teams/${T}/uploads`, `teams/${T}`, "check-uploads"]) {
     await cloudinary.api.delete_folder(folder).catch(() => undefined);
   }
-  for (const id of [A, B]) await db.orm.public.User.where({ id }).deleteAll();
-  const rows = (await listChats(A)).length + (await listChats(B)).length;
+  for (const id of [A, B]) {
+    await db.orm.public.Chat.where({ workspaceId: id }).deleteAll();
+    await db.orm.public.UsageMonth.where({ workspaceId: id }).deleteAll();
+    await db.orm.public.User.where({ id }).deleteAll();
+  }
+  const rows = (await listChats(personal(A))).length + (await listChats(personal(B))).length;
   console.log("\nClean up");
   report(left.length === 0 && rows === 0, "every test file and row is gone", left.join(", "));
 }

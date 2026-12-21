@@ -1,12 +1,12 @@
 // Product photo uploads (prompts/05-uploads.md). The server picks the address and signs it,
 // the browser sends the file straight to Cloudinary, and the server checks what arrived.
-// Every function takes the session's userId and builds the path from it, so another
-// user's file can't be named.
+// Every function takes the session's workspaceId and builds the path from it, so a file in
+// another account or team can't be named.
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { cloudinaryClient } from "./config";
-import { withTimeout } from "./timeout";
+import { withTimeout } from "@/lib/timeout";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const FORMATS = ["jpg", "png", "webp"] as const;
@@ -31,27 +31,28 @@ export type ConfirmResult =
   | { ok: true; photo: ConfirmedPhoto }
   | { ok: false; error: "photo_not_found" | "photo_unsupported" | "photo_unavailable" };
 
-export function uploadFolder(userId: string) {
-  return `users/${userId}/uploads`;
+/** A team's photos stay out of its members' folders, so deleting an account never takes them (prompts/08-teams.md). */
+export function uploadFolder(workspaceId: string) {
+  return `${workspaceId.startsWith("org_") ? "teams" : "users"}/${workspaceId}/uploads`;
 }
 
-export function uploadPublicId(userId: string, uploadId: string) {
-  return `${uploadFolder(userId)}/${uploadId}`;
+export function uploadPublicId(workspaceId: string, uploadId: string) {
+  return `${uploadFolder(workspaceId)}/${uploadId}`;
 }
 
 /**
- * Signs an upload to a new private address in the user's folder. Cloudinary refuses the
+ * Signs an upload to a new private address in the workspace's folder. Cloudinary refuses the
  * file if any signed field changes. The signature lasts an hour, and overwrite=false
  * means using it again can't replace the photo.
  */
-export function signUpload(userId: string): SignedUpload {
+export function signUpload(workspaceId: string): SignedUpload {
   const { cloudinary, cloudName, apiKey, apiSecret } = cloudinaryClient();
   const uploadId = randomUUID();
   const signed = {
     allowed_formats: FORMATS.join(","),
-    asset_folder: uploadFolder(userId),
+    asset_folder: uploadFolder(workspaceId),
     overwrite: "false",
-    public_id: uploadPublicId(userId, uploadId),
+    public_id: uploadPublicId(workspaceId, uploadId),
     timestamp: String(Math.floor(Date.now() / 1000)),
     type: "authenticated",
   };
@@ -65,10 +66,10 @@ export function signUpload(userId: string): SignedUpload {
 
 const AdminError = z.object({ error: z.object({ http_code: z.number(), message: z.string() }) });
 
-/** Asks Cloudinary what is really stored at this user's upload. Missing and not yours look the same. */
-export async function confirmUpload(userId: string, uploadId: string): Promise<ConfirmResult> {
+/** Asks Cloudinary what is really stored at this workspace's upload. Missing and not yours look the same. */
+export async function confirmUpload(workspaceId: string, uploadId: string): Promise<ConfirmResult> {
   if (!UploadId.safeParse(uploadId).success) return { ok: false, error: "photo_not_found" };
-  const publicId = uploadPublicId(userId, uploadId);
+  const publicId = uploadPublicId(workspaceId, uploadId);
   const { cloudinary } = cloudinaryClient();
 
   let answer: unknown;

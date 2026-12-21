@@ -142,6 +142,8 @@ async function createImage(
     height: photo.height,
     bytes,
     format: "png",
+    // Samples are personal chats (prompts/08-teams.md).
+    workspaceId: row.userId,
     ...row,
   });
 }
@@ -162,7 +164,7 @@ async function seedUser(tx: Tx, userId: string, chats: SeedChat[]) {
   await tx.orm.public.User.upsert({ create: { id: userId }, update: {} });
 
   for (const [month, used] of usageByMonth(chats)) {
-    await tx.orm.public.UsageMonth.create({ userId, month, used });
+    await tx.orm.public.UsageMonth.create({ workspaceId: userId, month, used });
   }
 
   for (const chat of chats) {
@@ -170,6 +172,7 @@ async function seedUser(tx: Tx, userId: string, chats: SeedChat[]) {
     const last = chat.messages.at(-1)!.at;
     const row = await tx.orm.public.Chat.create({
       userId,
+      workspaceId: userId,
       title: chat.title,
       createdAt: new Date(first),
       updatedAt: new Date(last),
@@ -187,6 +190,7 @@ async function seedUser(tx: Tx, userId: string, chats: SeedChat[]) {
       const sent = await tx.orm.public.Message.create({
         chatId: row.id,
         userId,
+        workspaceId: userId,
         action: "generate",
         text: message.text,
         photoAssetId: index === 0 ? upload.id : null,
@@ -200,6 +204,7 @@ async function seedUser(tx: Tx, userId: string, chats: SeedChat[]) {
         const generation = await tx.orm.public.Generation.create({
           chatId: row.id,
           userId,
+          workspaceId: userId,
           messageId: sent.id,
           action: "generate",
           sourceAssetId: upload.id,
@@ -243,8 +248,8 @@ async function count() {
     uploads: await n(db.orm.public.Asset.where({ kind: "upload" }).all()),
     results: await n(db.orm.public.Asset.where({ kind: "result" }).all()),
     generations: Object.fromEntries(Object.entries(byStatus).map(([s, rows]) => [s, rows?.length ?? 0])),
-    usage: (await db.orm.public.UsageMonth.select("userId", "month", "used").all()).map(
-      (u) => `${u.userId} ${u.month} used ${u.used}`,
+    usage: (await db.orm.public.UsageMonth.select("workspaceId", "month", "used").all()).map(
+      (u) => `${u.workspaceId} ${u.month} used ${u.used}`,
     ),
   };
 }

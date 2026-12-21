@@ -2,6 +2,12 @@
 // Only lib/data/ knows where these come from (sample data now, Prisma later),
 // so swapping the source never touches a component.
 
+/**
+ * Who is asking. workspaceId decides what they can see: their own user id for personal, or the
+ * open team's Clerk organization id. userId only says who made something.
+ */
+export type Caller = { userId: string; workspaceId: string };
+
 export type GenerationStatus = "queued" | "running" | "succeeded" | "failed";
 
 export type Asset = {
@@ -38,10 +44,20 @@ export type Generation = {
   ads: Ad[];
 };
 
+export type Sender = {
+  /** "You", their name or email from Clerk, or "Teammate" when Clerk has neither. */
+  name: string;
+  initials: string;
+};
+
 export type Message = {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** Who sent a prompt. Null on replies. */
+  authorId: string | null;
+  /** Their name, in a team's chat only (lib/data/authors.ts). */
+  sender: Sender | null;
   /** What an edit was asked of, for example "Background · Ad 2". */
   label: string | null;
   createdAt: Date;

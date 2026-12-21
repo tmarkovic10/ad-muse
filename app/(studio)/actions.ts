@@ -6,10 +6,10 @@ import { after } from "next/server";
 import { z } from "zod";
 import type { PromptFormState, SignedUpload } from "@/components/studio/form-state";
 import { PROMPT_LIMIT } from "@/components/studio/form-state";
-import { requireUserId } from "@/lib/auth";
+import { requireWorkspace } from "@/lib/auth";
 import { confirmUpload, signUpload } from "@/lib/cloudinary/uploads";
 import { createChatWithPhoto, editInChat, selectAsset, sendInChat } from "@/lib/data/studio";
-import type { SendInput, SendResult } from "@/lib/data/types";
+import type { Caller, SendInput, SendResult } from "@/lib/data/types";
 import { runJobs } from "@/lib/jobs/run";
 import { queueRetry } from "@/lib/jobs/transitions";
 
@@ -43,13 +43,13 @@ const MESSAGES = {
 
 /** Signs one photo upload to a private address the server picks in the user's own folder. */
 export async function createUpload(): Promise<SignedUpload> {
-  const userId = await requireUserId();
-  return signUpload(userId);
+  const caller = await requireWorkspace();
+  return signUpload(caller.workspaceId);
 }
 
 /** Starts a new chat with a photo, sends a prompt in one, or edits one of its ads. A public endpoint: check the user, then the input. */
 export async function sendPrompt(_previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
-  const userId = await requireUserId();
+  const caller = await requireWorkspace();
 
   const parsed = SendPrompt.safeParse({
     chatId: formData.get("chatId") || undefined,
@@ -72,45 +72,45 @@ export async function sendPrompt(_previous: PromptFormState, formData: FormData)
   if (mode !== "generate") {
     const source = z.uuid().safeParse(formData.get("sourceAssetId"));
     if (!chatId || !source.success) return { status: "error", message: MESSAGES.ad_not_found };
-    result = await editInChat(userId, chatId, { ...input, action: mode, sourceAssetId: source.data });
+    result = await editInChat(caller, chatId, { ...input, action: mode, sourceAssetId: source.data });
   } else {
-    result = chatId ? await sendInChat(userId, chatId, input) : await startChat(userId, input, formData);
+    result = chatId ? await sendInChat(caller, chatId, input) : await startChat(caller, input, formData);
   }
   if (!result.ok) return { status: "error", message: MESSAGES[result.error] };
 
-  if (result.jobIds.length > 0) after(() => runJobs(userId, result.jobIds));
+  if (result.jobIds.length > 0) after(() => runJobs(caller, result.jobIds));
   refresh();
   if (chatId === result.chatId) return { status: "sent" };
   redirect(`/chat/${result.chatId}`);
 }
 
 /** Checks the photo with Cloudinary first, and only then saves the chat with it. */
-async function startChat(userId: string, input: SendInput, formData: FormData) {
+async function startChat(caller: Caller, input: SendInput, formData: FormData) {
   const uploadId = z.uuid().safeParse(formData.get("uploadId"));
   if (!uploadId.success) return { ok: false, error: "photo_not_found" } as const;
-  const confirmed = await confirmUpload(userId, uploadId.data);
+  const confirmed = await confirmUpload(caller.workspaceId, uploadId.data);
   if (!confirmed.ok) return confirmed;
-  return createChatWithPhoto(userId, confirmed.photo, input);
+  return createChatWithPhoto(caller, confirmed.photo, input);
 }
 
 /** Shows another ad or version, and keeps it for the next visit and the next edit. */
 export async function selectAd(chatId: string, assetId: string): Promise<void> {
-  const userId = await requireUserId();
+  const caller = await requireWorkspace();
   const ids = z.object({ chatId: z.uuid(), assetId: z.uuid() }).safeParse({ chatId, assetId });
-  if (ids.success) await selectAsset(userId, ids.data.chatId, ids.data.assetId);
+  if (ids.success) await selectAsset(caller, ids.data.chatId, ids.data.assetId);
   refresh();
 }
 
 /** Makes one failed ad again, in its place. The other ads stay. */
 export async function retryAd(_previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
-  const userId = await requireUserId();
+  const caller = await requireWorkspace();
   const adId = z.uuid().safeParse(formData.get("adId"));
-  const result = adId.success ? await queueRetry(userId, adId.data) : ({ ok: false, error: "not_found" } as const);
+  const result = adId.success ? await queueRetry(caller, adId.data) : ({ ok: false, error: "not_found" } as const);
   if (!result.ok) {
     return { status: "error", message: result.error === "not_found" ? "This ad can't be retried." : MESSAGES[result.error] };
   }
   const { jobId } = result;
-  if (jobId) after(() => runJobs(userId, [jobId]));
+  if (jobId) after(() => runJobs(caller, [jobId]));
   refresh();
   return { status: "sent" };
 }
