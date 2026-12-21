@@ -15,3 +15,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 09 | [Headline, resize and download](09-headline-resize-download.md) | done |
 | 10 | [Pricing page and the team's shared pool](10-pricing.md) | done |
 | 11 | [Real billing with Clerk](11-billing.md) | done |
+| 12 | [Profile page, delete chat and delete account](12-profile.md) | approved |
