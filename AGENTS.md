@@ -24,9 +24,7 @@ This file is the project's memory and holds every decision that is still true. E
 ```bash
 node -v                                # Node 24 (no .nvmrc yet), because Prisma 8 wants Node 22.18, 24.11 or 26
 npm run dev                            # starts the app on localhost port 3000
-npm run lint
-npm run typecheck                      # tsc --noEmit
-npm run build
+npm run lint && npm run typecheck && npm run build   # typecheck is tsc --noEmit
 npx prisma contract emit               # after any change to the contract
 npx prisma migration plan --name <what>   # plan a migration from the contract, then commit it
 npx prisma db migrate                  # apply the committed migrations
