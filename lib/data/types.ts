@@ -10,6 +10,12 @@ import type { PlanKey } from "@/lib/plans";
  */
 export type Caller = { userId: string; workspaceId: string };
 
+/**
+ * A caller and the plan of their open workspace, for code that spends generations or checks a feature.
+ * Finishing, failing and refunding a job take only a Caller, so a plan that changes meanwhile can't matter.
+ */
+export type Member = Caller & { plan: PlanKey };
+
 export type GenerationStatus = "queued" | "running" | "succeeded" | "failed";
 
 export type Asset = {
@@ -106,6 +112,8 @@ export type Usage = {
   used: number;
   /** Generations allowed this UTC calendar month. */
   limit: number;
+  /** What is left of it, never below 0. */
+  left: number;
   /** The most concepts one generate can ask for. */
   maxVariations: number;
 };
@@ -121,6 +129,8 @@ export type EditInput = {
 
 export type SendInput = {
   prompt: string;
+  /** How many ads to make. */
+  concepts: number;
   /** One per draft, made by the browser. A repeat returns what it already saved. */
   idempotencyKey: string;
 };
@@ -128,4 +138,4 @@ export type SendInput = {
 /** jobIds are the ads to start now. Empty when this was a repeat. */
 export type SendResult =
   | { ok: true; chatId: string; jobIds: string[] }
-  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" | "ad_not_found" | "nothing_to_remove" | "limit_reached" };
+  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" | "ad_not_found" | "nothing_to_remove" | "limit_reached" | "too_many_concepts" };

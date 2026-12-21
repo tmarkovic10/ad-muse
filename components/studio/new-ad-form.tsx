@@ -18,8 +18,11 @@ import {
   type CreateUploadAction,
   type PromptAction,
 } from "./form-state";
+import { MIN_VARIATIONS } from "@/lib/plans";
+import type { Usage } from "@/lib/data/types";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
+import { UsageNotice } from "./usage-notice";
 import { usePhotoUpload } from "./use-photo-upload";
 
 /** Starting points under "Try". Picking one fills the prompt. */
@@ -38,35 +41,36 @@ const SUGGESTIONS = [
   },
 ];
 
-const MIN_CONCEPTS = 2;
 const ALL_CONCEPTS = [2, 3, 4];
 
 type NewAdFormProps = {
   action: PromptAction;
   /** Asks the server for a signed, private address for one photo. */
   createUpload: CreateUploadAction;
-  /** The most concepts the user's plan allows in one generate. */
-  maxConcepts: number;
+  /** The open workspace's plan and what is left. The server checks both again. */
+  usage: Usage;
   /** The account or team this page was drawn for. The server compares it with the open one. */
   workspaceId: string;
 };
 
 /** The empty state: a product photo, a prompt, how many concepts, then Generate. */
-export function NewAdForm({ action, createUpload, maxConcepts, workspaceId }: NewAdFormProps) {
+export function NewAdForm({ action, createUpload, usage, workspaceId }: NewAdFormProps) {
   const [state, formAction, pending] = useActionState(action, initialPromptState);
   const photo = usePhotoUpload(createUpload, workspaceId);
   const [prompt, setPrompt] = useState("");
-  const [concepts, setConcepts] = useState(String(Math.min(3, maxConcepts)));
+  const maxConcepts = usage.maxVariations;
+  const [concepts, setConcepts] = useState(MIN_VARIATIONS);
+  const enough = usage.left >= concepts;
   const over = prompt.length > PROMPT_LIMIT;
-  const ready = photo.status === "done" && prompt.trim().length > 0 && !over;
+  const ready = photo.status === "done" && prompt.trim().length > 0 && !over && enough;
   const error = state.status === "error" ? state.message : undefined;
   const hint =
     photo.status === "uploading"
       ? "Uploading your photo…"
       : photo.status === "done"
-        ? "Makes 2 ads. About 30 seconds."
+        ? `Makes ${concepts} ads and uses ${concepts} generations. About 30 seconds.`
         : "Add a photo to start.";
-  const range = maxConcepts > MIN_CONCEPTS ? `${MIN_CONCEPTS} to ${maxConcepts}` : `${MIN_CONCEPTS}`;
+  const range = maxConcepts > MIN_VARIATIONS ? `${MIN_VARIATIONS} to ${maxConcepts}` : `${MIN_VARIATIONS}`;
 
   return (
     <div className="grid gap-4 md:grid-cols-2 lg:h-full lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
@@ -156,10 +160,11 @@ export function NewAdForm({ action, createUpload, maxConcepts, workspaceId }: Ne
               <ChipGroup
                 label="Concepts"
                 options={ALL_CONCEPTS.map((n) => ({ value: String(n), label: String(n), disabled: n > maxConcepts }))}
-                value={concepts}
-                onValueChange={setConcepts}
+                value={String(concepts)}
+                onValueChange={(value) => setConcepts(Number(value))}
                 className="[&_button]:min-w-12"
               />
+              <input type="hidden" name="concepts" value={concepts} />
               {photo.draft ? (
                 <>
                   <input type="hidden" name="workspaceId" value={workspaceId} />
@@ -168,6 +173,8 @@ export function NewAdForm({ action, createUpload, maxConcepts, workspaceId }: Ne
                 </>
               ) : null}
             </div>
+
+            <UsageNotice usage={usage} cost={concepts} />
 
             <Button
               type="submit"

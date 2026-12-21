@@ -19,7 +19,7 @@ function report(ok: boolean, label: string, detail: string) {
 
 async function main() {
   const before = await generationCredits();
-  const request = imageRequest(adPrompts("A calm studio ad.")[0]);
+  const request = imageRequest(adPrompts("A calm studio ad.", 1)[0]);
 
   const noPhoto = await startGeneration(randomUUID(), ["0".repeat(32)], request);
   report(noPhoto.state === "refused" && noPhoto.reason === "photo", "a photo that doesn't exist is refused", JSON.stringify(noPhoto));

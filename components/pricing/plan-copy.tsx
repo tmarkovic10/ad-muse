@@ -1,19 +1,20 @@
 // What each card says. Every price and limit comes from lib/plans.ts.
 
 import type { ReactNode } from "react";
-import { PLANS, type PlanKey } from "@/lib/plans";
+import { FREE_HISTORY_DAYS, PLANS, type SoldPlan } from "@/lib/plans";
 
 const { free, pro, team } = PLANS;
 
 /** The number leads each line, as in the design. */
 const count = (n: number) => <strong className="font-semibold">{n.toLocaleString("en-US")}</strong>;
 
-export const PLAN_COPY: Record<PlanKey, { line: string; includes: ReactNode[] }> = {
+export const PLAN_COPY: Record<SoldPlan, { line: string; includes: ReactNode[] }> = {
   free: {
     line: "Try AdMuse and create stunning ads.",
     includes: [
       <>{count(free.generations)} generations / month</>,
       <>{count(free.variations)} variations per prompt</>,
+      <>Chats from the last {count(FREE_HISTORY_DAYS)} days</>,
       "Downloads in 1:1, 4:5 and 16:9",
     ],
   },
@@ -22,7 +23,6 @@ export const PLAN_COPY: Record<PlanKey, { line: string; includes: ReactNode[] }>
     includes: [
       <>{count(pro.generations)} generations / month</>,
       <>{count(pro.variations)} variations per prompt</>,
-      "HD downloads",
       "Full chat history",
     ],
   },

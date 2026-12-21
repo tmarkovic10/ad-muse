@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
-import { SessionStartLink, StartLink, UpgradeButton } from "@/components/pricing/plan-buttons";
+import { FreeButton, ProButton, StartLink, TeamButton, UpgradeOff } from "@/components/pricing/plan-buttons";
 import { PlanCard } from "@/components/pricing/plan-card";
 import { PricingHeader } from "@/components/pricing/pricing-header";
 import { HeaderSkeleton } from "@/components/studio/skeletons";
@@ -14,7 +14,7 @@ export const metadata = { title: "Pricing · AdMuse" };
 
 /**
  * /pricing, open to everyone (proxy.ts), so it doesn't call requireWorkspace(). The plans are static.
- * Only the header and Free's button read the session, each behind its own Suspense.
+ * Only the header and the three buttons read the session, each behind its own Suspense.
  */
 export default function PricingPage() {
   return (
@@ -43,14 +43,18 @@ export default function PricingPage() {
           <div className="grid min-w-0 gap-5 lg:col-span-3 lg:row-start-2 lg:grid-cols-3 min-[85rem]:col-start-2 min-[85rem]:row-span-2 min-[85rem]:row-start-1">
             <PlanCard plan="free">
               <Suspense fallback={<StartLink />}>
-                <SessionStartLink />
+                <FreeButton />
               </Suspense>
             </PlanCard>
             <PlanCard plan="pro">
-              <UpgradeButton plan="pro" />
+              <Suspense fallback={<UpgradeOff plan="pro" />}>
+                <ProButton />
+              </Suspense>
             </PlanCard>
             <PlanCard plan="team">
-              <UpgradeButton plan="team" />
+              <Suspense fallback={<UpgradeOff plan="team" />}>
+                <TeamButton />
+              </Suspense>
             </PlanCard>
           </div>
 

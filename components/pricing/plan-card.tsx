@@ -3,11 +3,11 @@ import { Check } from "lucide-react";
 import { Glow } from "@/components/ui/glow";
 import { Panel } from "@/components/ui/panel";
 import { Pill } from "@/components/ui/pill";
-import { PLANS, type PlanKey } from "@/lib/plans";
+import { PLANS, type SoldPlan } from "@/lib/plans";
 import { PLAN_COPY } from "./plan-copy";
 
 type PlanCardProps = {
-  plan: PlanKey;
+  plan: SoldPlan;
   /** The button, and a note under it. */
   children: ReactNode;
 };

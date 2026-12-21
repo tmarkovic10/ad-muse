@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import type { AspectRatio, Chat, Generation } from "@/lib/data/types";
+import type { AspectRatio, Chat, Generation, Usage } from "@/lib/data/types";
 import { ImageTile } from "@/components/ui/image-tile";
 import { Pill } from "@/components/ui/pill";
 import { Composer, type ComposerHandle } from "./composer";
@@ -15,6 +15,7 @@ import { VariationGrid } from "./variation-grid";
 
 type StudioChatProps = {
   chat: Chat;
+  usage: Usage;
   action: PromptAction;
   /** Makes one failed ad again. */
   retry: PromptAction;
@@ -29,7 +30,7 @@ function latestGeneration(chat: Chat): Generation | null {
 }
 
 /** A chat: the conversation with its variations, and the preview. */
-export function StudioChat({ chat, action, retry, selectAd, setHeadline, extendAd }: StudioChatProps) {
+export function StudioChat({ chat, usage, action, retry, selectAd, setHeadline, extendAd }: StudioChatProps) {
   const latest = latestGeneration(chat);
   const generations = chat.messages.flatMap((m) => (m.generation ? [m.generation] : []));
   useLiveAds(generations);
@@ -125,6 +126,7 @@ export function StudioChat({ chat, action, retry, selectAd, setHeadline, extendA
             onModeChange={setMode}
             target={target}
             onResize={openResize}
+            usage={usage}
           />
         </div>
       </StudioPanel>

@@ -17,7 +17,7 @@ export default async function NewChatPage() {
       workspaceId={caller.workspaceId}
       action={sendPrompt}
       createUpload={createUpload}
-      maxConcepts={usage.maxVariations}
+      usage={usage}
     />
   );
 }

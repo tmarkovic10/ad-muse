@@ -80,7 +80,8 @@ export default function DesignSystemPage() {
   return (
     <main className="mx-auto flex w-full max-w-362 flex-col gap-5 px-4 py-4 md:px-6 md:py-5">
       <TopNav
-        credits={240}
+        plan="pro"
+        left={187}
         account={<AvatarTrigger />}
         links={[
           { href: "/design-system#studio", label: "Studio", icon: <Box {...icon} /> },
@@ -377,9 +378,34 @@ function States() {
         </StateRow>
 
         <StateRow name="Header">
-          <StateCell label="studio active">
+          <StateCell label="Free">
             <TopNav
-              credits={240}
+              plan="free"
+              left={8}
+              account={<AvatarTrigger />}
+              className="w-full max-w-5xl"
+              links={[
+                { href: "/design-system#states", label: "Studio", icon: <Box {...icon} />, active: true },
+                { href: "/design-system#states", label: "Pricing", icon: <Tag {...icon} /> },
+              ]}
+            />
+          </StateCell>
+          <StateCell label="Team">
+            <TopNav
+              plan="team"
+              left={412}
+              account={<AvatarTrigger />}
+              className="w-full max-w-5xl"
+              links={[
+                { href: "/design-system#states", label: "Studio", icon: <Box {...icon} />, active: true },
+                { href: "/design-system#states", label: "Pricing", icon: <Tag {...icon} /> },
+              ]}
+            />
+          </StateCell>
+          <StateCell label="team with no plan">
+            <TopNav
+              plan="unpaid"
+              left={0}
               account={<AvatarTrigger />}
               className="w-full max-w-5xl"
               links={[

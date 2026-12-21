@@ -1,14 +1,15 @@
 // Every change to a Generation row (docs/data-model.md §4). Status only moves forward, and each
 // move is a compare and set: 0 rows changed means someone else did it (invariant 4). Rows are found by
 // workspace, so any teammate can retry or settle a job.
-// Nothing here calls the network (invariant 5). A team's jobs are charged in the transaction that queues
-// them and refunded in the one that fails them (prompts/10-pricing.md).
+// Nothing here calls the network (invariant 5). Jobs are charged in the transaction that queues them
+// and refunded in the one that fails them (prompts/10-pricing.md, prompts/11-billing.md).
 
 import { EDIT_COST, type EditAction } from "@/lib/actions/edit";
 import { FILL_COST, FILL_STEP } from "@/lib/actions/fill";
 import { AD_COST, adPrompts } from "@/lib/actions/generate";
 import type { StoredResult } from "@/lib/cloudinary/generation";
-import type { Caller } from "@/lib/data/types";
+import { chatIsOpen } from "@/lib/data/history";
+import type { Caller, Member } from "@/lib/data/types";
 import { LimitReached, charge, refund } from "@/lib/data/usage";
 import { or } from "@prisma/orm-postgres/orm-client";
 import { db } from "@/prisma/db";
@@ -84,18 +85,20 @@ export function currentAttempts<T extends { id: string; idempotencyKey: string }
 /** Queues a message's ads, inside the transaction that saves the message. Returns the job ids. */
 export async function queueAds(
   tx: Tx,
+  member: Member,
   message: { id: string; chatId: string; userId: string; workspaceId: string; text: string; idempotencyKey: string },
   photoId: string,
+  concepts: number,
 ): Promise<string[]> {
   const usageMonth = await openMonth(tx, message.workspaceId);
-  const prompts = adPrompts(message.text);
-  await charge(tx, message, usageMonth, prompts.length * AD_COST);
+  const prompts = adPrompts(message.text, concepts);
+  await charge(tx, member, usageMonth, prompts.length * AD_COST);
   const ids: string[] = [];
   for (const [index, prompt] of prompts.entries()) {
     const job = await tx.orm.public.Generation.create({
       chatId: message.chatId,
       userId: message.userId,
-    workspaceId: message.workspaceId,
+      workspaceId: message.workspaceId,
       messageId: message.id,
       action: "generate",
       sourceAssetId: photoId,
@@ -113,11 +116,12 @@ export async function queueAds(
 /** Queues one edit of one ad, inside the transaction that saves its message. Returns the job id. */
 export async function queueEdit(
   tx: Tx,
+  member: Member,
   message: { id: string; chatId: string; userId: string; workspaceId: string; idempotencyKey: string },
   edit: { action: EditAction; sourceAssetId: string; prompt: string; direction: string | null },
 ): Promise<string> {
   const usageMonth = await openMonth(tx, message.workspaceId);
-  await charge(tx, message, usageMonth, EDIT_COST);
+  await charge(tx, member, usageMonth, EDIT_COST);
   const job = await tx.orm.public.Generation.create({
     chatId: message.chatId,
     userId: message.userId,
@@ -139,12 +143,12 @@ export type FillResult = { ok: true; jobId: string | null } | { ok: false; error
  * or done, so pressing twice, or two teammates pressing, starts one. After a failure the new job
  * replaces the failed one, and first uses any image that one left.
  */
-export async function queueFill(caller: Caller, assetId: string): Promise<FillResult> {
+export async function queueFill(caller: Member, assetId: string): Promise<FillResult> {
   const { userId, workspaceId } = caller;
   try {
     return await db.transaction(async (tx): Promise<FillResult> => {
       const ad = await findAd(tx, caller, assetId);
-      if (!ad) return { ok: false, error: "ad_not_found" };
+      if (!ad || !(await chatIsOpen(tx, caller, ad.chatId))) return { ok: false, error: "ad_not_found" };
       const [newest] = currentAttempts(
         await tx.orm.public.Generation.where({ sourceAssetId: ad.id, workspaceId, action: "fill" })
           .select("id", "idempotencyKey", "status")
@@ -186,7 +190,7 @@ export type RetryResult = { ok: true; jobId: string | null } | { ok: false; erro
  * Queues one new job in place of a failed one, which stays as it is. jobId is null when the
  * retry already exists, so pressing twice, or two teammates pressing, starts one. Not yours, unknown and not failed look the same.
  */
-export async function queueRetry(caller: Caller, failedId: string): Promise<RetryResult> {
+export async function queueRetry(caller: Member, failedId: string): Promise<RetryResult> {
   const { userId, workspaceId } = caller;
   try {
     return await db.transaction(async (tx): Promise<RetryResult> => {
@@ -194,7 +198,7 @@ export async function queueRetry(caller: Caller, failedId: string): Promise<Retr
         .where((job) => job.action.in([...RETRYABLE]))
         .include("message", (message) => message.select("text"))
         .first();
-      if (!failed) return { ok: false, error: "not_found" };
+      if (!failed || !(await chatIsOpen(tx, caller, failed.chatId))) return { ok: false, error: "not_found" };
       await requireLiveUser(tx, userId);
       const usageMonth = await openMonth(tx, workspaceId);
       const job = await tx.orm.public.Generation.create({
@@ -209,7 +213,7 @@ export async function queueRetry(caller: Caller, failedId: string): Promise<Retr
         usageMonth,
         idempotencyKey: retryKey(failed.id),
         // Sample rows have no saved prompt, so build it from their message.
-        prompt: failed.prompt ?? adPrompts(failed.message?.text ?? "A clean studio ad.")[0],
+        prompt: failed.prompt ?? adPrompts(failed.message?.text ?? "A clean studio ad.", 1)[0],
         direction: failed.direction,
       });
       // After the insert, so a second press hits the unique key before it reads the limit.

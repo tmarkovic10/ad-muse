@@ -15,8 +15,8 @@ import { getUsage, listChats } from "@/lib/data/studio";
 /** One chat list per request, shared by the sidebar and the phone drawer. */
 const loadChats = cache(async () => {
   const caller = await requireWorkspace();
-  const chats = await listChats(caller);
-  return { chats, now: new Date(), team: caller.workspaceId !== caller.userId };
+  const { chats, hidden } = await listChats(caller);
+  return { chats, hidden, now: new Date(), team: caller.workspaceId !== caller.userId };
 });
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75 } as const;
@@ -26,7 +26,8 @@ async function Header() {
   const usage = await getUsage(caller);
   return (
     <TopNav
-      credits={Math.max(usage.limit - usage.used, 0)}
+      plan={usage.plan}
+      left={usage.left}
       account={<AccountMenu variant="header" />}
       links={[
         { href: "/", label: "Studio", icon: <Box {...icon} />, active: true },
@@ -37,13 +38,13 @@ async function Header() {
 }
 
 async function Sidebar() {
-  const { chats, now, team } = await loadChats();
-  return <ChatSidebar chats={chats} now={now} team={team} />;
+  const props = await loadChats();
+  return <ChatSidebar {...props} />;
 }
 
 async function Drawer() {
-  const { chats, now, team } = await loadChats();
-  return <ChatsDrawer chats={chats} now={now} team={team} />;
+  const props = await loadChats();
+  return <ChatsDrawer {...props} />;
 }
 
 export default function StudioLayout({ children }: LayoutProps<"/">) {

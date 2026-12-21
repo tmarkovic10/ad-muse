@@ -17,7 +17,7 @@ const run = randomBytes(4).toString("hex");
 const A = `user_check_${run}_a`;
 const B = `user_check_${run}_b`;
 const T = `org_check_${run}_t`;
-const personal = (id: string) => ({ userId: id, workspaceId: id });
+const personal = (id: string) => ({ userId: id, workspaceId: id, plan: "free" as const });
 
 let failures = 0;
 /** Every address this run may have created, as [type, public id]. */
@@ -174,17 +174,17 @@ async function checks() {
   const outside = await confirmUpload(A, uploadT.uploadId);
   report(JSON.stringify(outside) === JSON.stringify(missing), "a personal account can't, and it looks like an unknown id");
 
-  const input = { prompt: "Check uploads", idempotencyKey: randomUUID() };
+  const input = { prompt: "Check uploads", concepts: 2, idempotencyKey: randomUUID() };
   const sends = await Promise.all(Array.from({ length: 5 }, () => createChatWithPhoto(personal(A), before.photo, input)));
   const chatIds = new Set(sends.map((s) => (s.ok ? s.chatId : s.error)));
-  const chats = await listChats(personal(A));
+  const { chats } = await listChats(personal(A));
   report(sends.every((s) => s.ok) && chatIds.size === 1 && chats.length === 1, "five sends at once with one key make one chat", `${chats.length} chat`);
 
   const chatId = chats[0]?.id ?? "";
   const mine = await getChat(personal(A), chatId);
-  const shown = mine?.messages[0]?.photo?.url ?? "";
+  const shown = mine === "older" ? "" : (mine?.messages[0]?.photo?.url ?? "");
   report(shown === signedThumb, "A's chat shows the photo through a signed URL");
-  report((await getChat(personal(B), chatId)) === null && (await listChats(personal(B))).length === 0, "B can't read A's chat or see it listed");
+  report((await getChat(personal(B), chatId)) === null && (await listChats(personal(B))).chats.length === 0, "B can't read A's chat or see it listed");
 
   const again = await createChatWithPhoto(personal(A), before.photo, { ...input, idempotencyKey: randomUUID() });
   report(!again.ok && again.error === "photo_used", "a used photo can't start a second chat");
@@ -231,7 +231,7 @@ async function cleanUp() {
     await db.orm.public.UsageMonth.where({ workspaceId: id }).deleteAll();
     await db.orm.public.User.where({ id }).deleteAll();
   }
-  const rows = (await listChats(personal(A))).length + (await listChats(personal(B))).length;
+  const rows = (await listChats(personal(A))).chats.length + (await listChats(personal(B))).chats.length;
   console.log("\nClean up");
   report(left.length === 0 && rows === 0, "every test file and row is gone", left.join(", "));
 }

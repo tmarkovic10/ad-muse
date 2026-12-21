@@ -12,14 +12,17 @@ import { previewUrl } from "@/lib/cloudinary/ad-image";
 import { requestEffect } from "@/lib/cloudinary/effects";
 import { confirmUpload, signUpload } from "@/lib/cloudinary/uploads";
 import { createChatWithPhoto, editInChat, getAdImage, saveHeadline, selectAsset, sendInChat } from "@/lib/data/studio";
-import type { Caller, SendInput, SendResult } from "@/lib/data/types";
+import type { Caller, Member, SendInput, SendResult } from "@/lib/data/types";
 import { runJobs } from "@/lib/jobs/run";
 import { queueFill, queueRetry } from "@/lib/jobs/transitions";
+import { limitText } from "@/lib/limit-text";
+import { MIN_VARIATIONS, PLANS } from "@/lib/plans";
 
 const SendPrompt = z.object({
   chatId: z.string().min(1).max(100).optional(),
   prompt: z.string("Describe the ad you want.").trim().max(PROMPT_LIMIT, `Keep it under ${PROMPT_LIMIT} characters.`),
   mode: z.enum(["generate", "edit", "background", "remove"]),
+  concepts: z.coerce.number("Pick how many ads to make.").int().min(MIN_VARIATIONS).max(4),
 });
 
 /** What to say when the text is empty. A background can do without. */
@@ -42,11 +45,16 @@ const MESSAGES = {
   photo_unavailable: "Couldn't check your photo. Try again.",
   photo_used: "This photo is already in another chat. Add it again.",
   account_deleted: "This account is being deleted.",
-  limit_reached: "Your team doesn't have enough generations left this month.",
+  too_many_concepts: "Your plan doesn't make that many ads at once. Pick fewer, or upgrade.",
   headline_refused: "That headline can't be drawn. Try other words.",
   headline_unchecked: "Couldn't draw your headline. Try again.",
   switched: "You switched accounts in another tab. Reload this page to continue here.",
 };
+
+/** A refusal in words. What to say at the limit depends on the plan. */
+function explain(caller: Member, error: keyof typeof MESSAGES | "limit_reached"): string {
+  return error === "limit_reached" ? limitText(caller.plan) : MESSAGES[error];
+}
 
 /**
  * True when the page was drawn for the account or team that is open now. Each tab remembers its own,
@@ -61,6 +69,8 @@ function drawnFor(caller: Caller, workspaceId: unknown) {
 export async function createUpload(workspaceId: string): Promise<SignedUpload | { error: string }> {
   const caller = await requireWorkspace();
   if (!drawnFor(caller, workspaceId)) return { error: MESSAGES.switched };
+  // An unpaid team can't make anything from a photo, so don't store one.
+  if (PLANS[caller.plan].generations === 0) return { error: limitText(caller.plan) };
   return signUpload(caller.workspaceId);
 }
 
@@ -72,11 +82,12 @@ export async function sendPrompt(_previous: PromptFormState, formData: FormData)
     chatId: formData.get("chatId") || undefined,
     prompt: formData.get("prompt"),
     mode: formData.get("mode") ?? "generate",
+    concepts: formData.get("concepts") ?? MIN_VARIATIONS,
   });
   if (!parsed.success) {
     return { status: "error", message: parsed.error.issues[0]?.message ?? "Check your prompt.", field: "prompt" };
   }
-  const { chatId, prompt, mode } = parsed.data;
+  const { chatId, prompt, mode, concepts } = parsed.data;
   const empty = EMPTY[mode];
   if (!prompt && empty) return { status: "error", message: empty, field: "prompt" };
 
@@ -91,9 +102,10 @@ export async function sendPrompt(_previous: PromptFormState, formData: FormData)
     if (!chatId || !source.success) return { status: "error", message: MESSAGES.ad_not_found };
     result = await editInChat(caller, chatId, { ...input, action: mode, sourceAssetId: source.data });
   } else {
-    result = chatId ? await sendInChat(caller, chatId, input) : await startChat(caller, input, formData);
+    const ads = { ...input, concepts };
+    result = chatId ? await sendInChat(caller, chatId, ads) : await startChat(caller, ads, formData);
   }
-  if (!result.ok) return { status: "error", message: MESSAGES[result.error] };
+  if (!result.ok) return { status: "error", message: explain(caller, result.error) };
 
   if (result.jobIds.length > 0) after(() => runJobs(caller, result.jobIds));
   refresh();
@@ -102,7 +114,7 @@ export async function sendPrompt(_previous: PromptFormState, formData: FormData)
 }
 
 /** Checks the photo with Cloudinary first, and only then saves the chat with it. */
-async function startChat(caller: Caller, input: SendInput, formData: FormData) {
+async function startChat(caller: Member, input: SendInput, formData: FormData) {
   if (!drawnFor(caller, formData.get("workspaceId"))) return { ok: false, error: "switched" } as const;
   const uploadId = z.uuid().safeParse(formData.get("uploadId"));
   if (!uploadId.success) return { ok: false, error: "photo_not_found" } as const;
@@ -125,7 +137,7 @@ export async function retryAd(_previous: PromptFormState, formData: FormData): P
   const adId = z.uuid().safeParse(formData.get("adId"));
   const result = adId.success ? await queueRetry(caller, adId.data) : ({ ok: false, error: "not_found" } as const);
   if (!result.ok) {
-    return { status: "error", message: result.error === "not_found" ? "This ad can't be retried." : MESSAGES[result.error] };
+    return { status: "error", message: result.error === "not_found" ? "This ad can't be retried." : explain(caller, result.error) };
   }
   const { jobId } = result;
   if (jobId) after(() => runJobs(caller, [jobId]));
@@ -167,7 +179,7 @@ export async function extendAd(_previous: PromptFormState, formData: FormData): 
   const caller = await requireWorkspace();
   const assetId = z.uuid().safeParse(formData.get("assetId"));
   const result = assetId.success ? await queueFill(caller, assetId.data) : ({ ok: false, error: "ad_not_found" } as const);
-  if (!result.ok) return { status: "error", message: MESSAGES[result.error] };
+  if (!result.ok) return { status: "error", message: explain(caller, result.error) };
   const { jobId } = result;
   if (jobId) after(() => runJobs(caller, [jobId]));
   refresh();

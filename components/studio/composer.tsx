@@ -7,6 +7,10 @@ import { Crop, Eraser, Image as ImageIcon, Pencil, Plus, Send, Sparkles } from "
 import { Button, buttonClasses } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { ChipGroup } from "@/components/ui/chip-group";
+import type { Usage } from "@/lib/data/types";
+import { MIN_VARIATIONS } from "@/lib/plans";
+import { UsageNotice } from "./usage-notice";
 import { initialPromptState, PROMPT_LIMIT, type PromptAction, type PromptFormState, type PromptMode } from "./form-state";
 
 export type ComposerHandle = { focus: () => void };
@@ -19,6 +23,8 @@ type ComposerProps = {
   /** The ad an edit starts from. Null turns Edit, Background and Remove off. */
   target: { assetId: string; name: string } | null;
   onResize: () => void;
+  /** The open workspace's plan and what is left. The server checks both again. */
+  usage: Usage;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -41,13 +47,16 @@ const EDITS = [
 ] as const;
 
 /** The prompt box under a chat and its action pills. */
-export function Composer({ chatId, action, mode, onModeChange, target, onResize, ref }: ComposerProps) {
+export function Composer({ chatId, action, mode, onModeChange, target, onResize, usage, ref }: ComposerProps) {
   const [prompt, setPrompt] = useState("");
-  // One key per draft, so sending the same draft twice saves it once. Another text, mode or ad is a new draft.
+  const [concepts, setConcepts] = useState(MIN_VARIATIONS);
+  const cost = mode === "generate" ? concepts : 1;
+  const enough = usage.left >= cost;
+  // One key per draft, so sending the same draft twice saves it once. Another text, mode, ad or number of ads is a new draft.
   const draft = useRef<{ content: string; key: string } | null>(null);
 
   async function send(previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
-    const content = JSON.stringify(["mode", "prompt", "sourceAssetId"].map((name) => formData.get(name)));
+    const content = JSON.stringify(["mode", "prompt", "sourceAssetId", "concepts"].map((name) => formData.get(name)));
     if (draft.current?.content !== content) draft.current = { content, key: crypto.randomUUID() };
     formData.set("idempotencyKey", draft.current.key);
     try {
@@ -74,6 +83,7 @@ export function Composer({ chatId, action, mode, onModeChange, target, onResize,
   return (
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="chatId" value={chatId} />
+      <input type="hidden" name="concepts" value={concepts} />
       {target ? <input type="hidden" name="sourceAssetId" value={target.assetId} /> : null}
       {target && mode !== "generate" ? (
         <p aria-live="polite" className="-mb-1 px-5 font-mono text-xs uppercase tracking-label text-ink-muted">
@@ -100,7 +110,7 @@ export function Composer({ chatId, action, mode, onModeChange, target, onResize,
             label="Send"
             variant="plain"
             icon={<Send strokeWidth={1.75} />}
-            disabled={pending}
+            disabled={pending || !enough}
           />
         }
       />
@@ -109,8 +119,23 @@ export function Composer({ chatId, action, mode, onModeChange, target, onResize,
           {formError}
         </p>
       ) : null}
+      <UsageNotice usage={usage} cost={cost} />
+      {mode === "generate" && usage.maxVariations > MIN_VARIATIONS ? (
+        <div className="flex items-center gap-3 px-1">
+          <span aria-hidden className="font-mono text-xs uppercase tracking-label text-ink-muted">
+            Ads
+          </span>
+          <ChipGroup
+            label="Ads per prompt"
+            options={[2, 3, 4].map((n) => ({ value: String(n), label: String(n), disabled: n > usage.maxVariations }))}
+            value={String(concepts)}
+            onValueChange={(value) => setConcepts(Number(value))}
+            className="[&_button]:min-w-12"
+          />
+        </div>
+      ) : null}
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 md:flex-wrap">
-        <Button type="submit" name="mode" value="generate" variant="action" size="sm" icon={<Sparkles {...icon} />} loading={pending}>
+        <Button type="submit" name="mode" value="generate" variant="action" size="sm" icon={<Sparkles {...icon} />} loading={pending} disabled={usage.left < concepts}>
           Generate
         </Button>
         {EDITS.map(({ mode: edit, name, Icon }) => (

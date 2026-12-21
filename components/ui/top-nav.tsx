@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Bell } from "lucide-react";
+import { PLANS, type PlanKey } from "@/lib/plans";
 import { cx, focusRing } from "./cx";
 import { IconButton } from "./icon-button";
 import { Logo } from "./logo";
@@ -10,8 +11,10 @@ export type TopNavLink = { href: string; label: string; icon: ReactNode; active?
 
 type TopNavProps = {
   links: TopNavLink[];
-  /** Credits left this month. Leave out when signed out. */
-  credits?: number;
+  /** The open account's or team's plan. Leave out when signed out. */
+  plan?: PlanKey;
+  /** Generations left this month. Leave out when signed out, or when they can't be read. */
+  left?: number;
   /** The account menu trigger, such as the avatar. Leave out when signed out. */
   account?: ReactNode;
   className?: string;
@@ -36,11 +39,11 @@ function NavLink({ link, className }: { link: TopNavLink; className?: string }) 
 }
 
 /**
- * The app header. Presentational: the caller passes credits and the account menu.
+ * The app header. Presentational: the caller passes the plan, what is left and the account menu.
  * Signed out it shows only the logo and the links, centered.
  */
-export function TopNav({ links, credits, account, className }: TopNavProps) {
-  const signedIn = credits !== undefined || account !== undefined;
+export function TopNav({ links, plan, left, account, className }: TopNavProps) {
+  const signedIn = account !== undefined;
 
   return (
     <header className={cx("rounded-xl border border-line px-3 py-3 lg:px-7", className)}>
@@ -59,12 +62,16 @@ export function TopNav({ links, credits, account, className }: TopNavProps) {
 
         {signedIn ? (
           <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:gap-6">
-            {credits !== undefined ? (
-              <Pill variant="credits" className="px-3 lg:px-4">
-                {credits}
-                <span className="hidden lg:inline">credits</span>
-                <span className="sr-only lg:hidden">credits</span>
-              </Pill>
+            {plan || left !== undefined ? (
+              <div className="flex items-center gap-1.5 lg:gap-2">
+                {plan ? <Pill variant={PLANS[plan].price > 0 ? "pro" : "free"}>{PLANS[plan].name}</Pill> : null}
+                {left !== undefined ? (
+                  <Pill variant="credits">
+                    {left}
+                    <span className="max-xl:sr-only">generations left</span>
+                  </Pill>
+                ) : null}
+              </div>
             ) : null}
             <IconButton label="Notifications" variant="round" icon={<Bell strokeWidth={1.75} />} className="max-lg:size-9" />
             {account}

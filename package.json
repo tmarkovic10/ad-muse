@@ -13,7 +13,8 @@
     "check:uploads": "tsx scripts/check-uploads.ts",
     "check:provider": "tsx scripts/check-provider.ts",
     "check:jobs": "tsx scripts/check-jobs.ts",
-    "check:formats": "tsx scripts/check-formats.ts"
+    "check:formats": "tsx scripts/check-formats.ts",
+    "check:billing": "tsx scripts/check-billing.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "7.15.3",

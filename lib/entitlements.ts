@@ -1,17 +1,22 @@
 // What the open workspace may do. The only code that decides a plan (AGENTS.md, Plans).
 
-import type { Caller } from "@/lib/data/types";
-import type { PlanKey } from "@/lib/plans";
+import { PLANS, type PlanFeature, type PlanKey } from "@/lib/plans";
+
+type Session = {
+  orgId: string | null | undefined;
+  /** Clerk's check. It reads the signed session token, so it makes no request. */
+  has: (check: { plan: `org:${string}` | `user:${string}` }) => boolean;
+};
 
 /**
- * Until Clerk Billing is built, every team is on Team and every personal account is on Free
- * (prompts/10-pricing.md). Billing replaces this rule with has().
+ * The plan of whatever is open: the team's when one is, otherwise the person's. The "org:" and "user:"
+ * scopes matter, because without one Clerk's has() matches a team's or a person's plan alike.
  */
-export function planFor({ userId, workspaceId }: Caller): PlanKey {
-  return workspaceId === userId ? "free" : "team";
+export function planOf({ orgId, has }: Session): PlanKey {
+  if (orgId) return has({ plan: "org:team" }) ? "team" : "unpaid";
+  return has({ plan: "user:pro" }) ? "pro" : "free";
 }
 
-/** Teams draw from their pool now. Personal accounts aren't counted until billing. */
-export function isCharged(caller: Caller): boolean {
-  return planFor(caller) === "team";
+export function hasFeature(plan: PlanKey, feature: PlanFeature): boolean {
+  return PLANS[plan].features.includes(feature);
 }

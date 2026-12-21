@@ -7,7 +7,6 @@ import { z } from "zod";
 import { db } from "@/prisma/db";
 import { editInstruction } from "@/lib/actions/edit";
 import { LimitReached } from "@/lib/data/usage";
-import { planFor } from "@/lib/entitlements";
 import { PLANS } from "@/lib/plans";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/uploads";
 import type { ImageSize } from "@/lib/cloudinary/urls";
@@ -21,6 +20,7 @@ import {
   queueEdit,
   requireLiveUser,
 } from "@/lib/jobs/transitions";
+import { chatIsOpen, historyStart } from "./history";
 import { adPictures, imageUrl } from "./images";
 import type {
   Ad,
@@ -32,6 +32,7 @@ import type {
   EditInput,
   Generation,
   GenerationStatus,
+  Member,
   Message,
   SendInput,
   SendResult,
@@ -82,10 +83,16 @@ const ACTION_NAMES: Record<Exclude<AdAction, "generate">, string> = {
 /** For messages saved before ads could be made (prompts/05-uploads.md). */
 const SAVED_REPLY = "Your photo and prompt are saved. Send a prompt to make ads.";
 
-/** The open workspace's chats, most recently active first. The thumbnail is the chat's first upload. */
-export async function listChats(caller: Caller): Promise<ChatSummary[]> {
+/**
+ * The open workspace's chats that its plan shows, most recently active first. The thumbnail is the
+ * chat's first upload. hidden is how many older ones there are.
+ */
+export async function listChats(caller: Member): Promise<{ chats: ChatSummary[]; hidden: number }> {
   const { workspaceId } = caller;
-  const chats = await db.orm.public.Chat.where({ workspaceId })
+  const start = historyStart(caller);
+  const all = db.orm.public.Chat.where({ workspaceId });
+  const hidden = start ? (await all.where((c) => c.updatedAt.lt(start)).select("id").all()).length : 0;
+  const chats = await (start ? all.where((c) => c.updatedAt.gte(start)) : all)
     .select("id", "title", "updatedAt")
     .include("assets", (assets) =>
       assets
@@ -97,16 +104,22 @@ export async function listChats(caller: Caller): Promise<ChatSummary[]> {
     .orderBy((c) => c.updatedAt.desc())
     .all();
 
-  return chats.map((chat) => ({
-    id: chat.id,
-    title: chat.title,
-    thumbnailUrl: chat.assets[0] ? imageUrl(chat.assets[0].publicId, "thumb") : null,
-    updatedAt: chat.updatedAt,
-  }));
+  return {
+    hidden,
+    chats: chats.map((chat) => ({
+      id: chat.id,
+      title: chat.title,
+      thumbnailUrl: chat.assets[0] ? imageUrl(chat.assets[0].publicId, "thumb") : null,
+      updatedAt: chat.updatedAt,
+    })),
+  };
 }
 
-/** One chat with its messages, or null when the id is malformed, unknown or in another workspace. */
-export async function getChat(caller: Caller, chatId: string): Promise<Chat | null> {
+/**
+ * One chat with its messages. Null when the id is malformed, unknown or in another workspace, and
+ * "older" when it is theirs but last active before their plan's history starts.
+ */
+export async function getChat(caller: Member, chatId: string): Promise<Chat | "older" | null> {
   if (!RowId.safeParse(chatId).success) return null;
 
   const chat = await db.orm.public.Chat.where({ id: chatId, workspaceId: caller.workspaceId })
@@ -127,6 +140,8 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
     .include("generations", (generations) => generations.where({ action: "fill" }).include("result"))
     .first();
   if (!chat) return null;
+  const start = historyStart(caller);
+  if (start && chat.updatedAt < start) return "older";
 
   const upload = chat.assets[0];
   // Each ad's newest 16:9 job.
@@ -218,14 +233,13 @@ export async function getChat(caller: Caller, chatId: string): Promise<Chat | nu
   };
 }
 
-/**
- * The workspace's generations used and allowed this UTC month. A team's members share one count.
- * A prompt makes 2 ads on every plan until the four of Pro and Team are built.
- */
-export async function getUsage(caller: Caller): Promise<Usage> {
+/** The workspace's generations used and allowed this UTC month. A team's members share one count. */
+export async function getUsage(caller: Member): Promise<Usage> {
   const row = await db.orm.public.UsageMonth.where({ workspaceId: caller.workspaceId, month: currentMonth() }).select("used").first();
-  const plan = planFor(caller);
-  return { plan, used: row?.used ?? 0, limit: PLANS[plan].generations, maxVariations: PLANS.free.variations };
+  const { generations: limit, variations } = PLANS[caller.plan];
+  const used = row?.used ?? 0;
+  // A downgrade can leave used above the limit.
+  return { plan: caller.plan, used, limit, left: Math.max(limit - used, 0), maxVariations: variations };
 }
 
 const TITLE_LENGTH = 60;
@@ -263,8 +277,9 @@ async function saveOnce(
  * Saves a new chat with its photo, first prompt and waiting ads, all or nothing. Pass only a
  * photo that confirmUpload returned for this same caller.
  */
-export async function createChatWithPhoto(caller: Caller, photo: ConfirmedPhoto, input: SendInput): Promise<SendResult> {
+export async function createChatWithPhoto(caller: Member, photo: ConfirmedPhoto, input: SendInput): Promise<SendResult> {
   const { userId, workspaceId } = caller;
+  if (input.concepts > PLANS[caller.plan].variations) return { ok: false, error: "too_many_concepts" };
   return saveOnce(caller, input.idempotencyKey, async (tx) => {
     await requireLiveUser(tx, userId);
     const chat = await tx.orm.public.Chat.create({ userId, workspaceId, title: titleFromPrompt(input.prompt) });
@@ -278,16 +293,18 @@ export async function createChatWithPhoto(caller: Caller, photo: ConfirmedPhoto,
       photoAssetId: asset.id,
       idempotencyKey: input.idempotencyKey,
     });
-    const jobIds = await queueAds(tx, { ...message, text: input.prompt }, asset.id);
+    const jobIds = await queueAds(tx, caller, { ...message, text: input.prompt }, asset.id, input.concepts);
     return { ok: true, chatId: chat.id, jobIds };
   });
 }
 
 /** Saves a prompt in a chat with its waiting ads, made from the chat's product photo. */
-export async function sendInChat(caller: Caller, chatId: string, input: SendInput): Promise<SendResult> {
+export async function sendInChat(caller: Member, chatId: string, input: SendInput): Promise<SendResult> {
   const { userId, workspaceId } = caller;
   if (!RowId.safeParse(chatId).success) return { ok: false, error: "not_found" };
+  if (input.concepts > PLANS[caller.plan].variations) return { ok: false, error: "too_many_concepts" };
   return saveOnce(caller, input.idempotencyKey, async (tx) => {
+    if (!(await chatIsOpen(tx, caller, chatId))) return { ok: false, error: "not_found" };
     const photo = await tx.orm.public.Asset.where({ chatId, workspaceId, kind: "upload" })
       .select("id")
       .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
@@ -302,7 +319,7 @@ export async function sendInChat(caller: Caller, chatId: string, input: SendInpu
       text: input.prompt,
       idempotencyKey: input.idempotencyKey,
     });
-    const jobIds = await queueAds(tx, { ...message, text: input.prompt }, photo.id);
+    const jobIds = await queueAds(tx, caller, { ...message, text: input.prompt }, photo.id, input.concepts);
     // Nothing selected, so the preview shows the new ads and the first to finish is picked.
     await tx.orm.public.Chat.where({ id: chatId, workspaceId }).updateAll({ selectedAssetId: null, updatedAt: new Date() });
     return { ok: true, chatId, jobIds };
@@ -313,7 +330,7 @@ export async function sendInChat(caller: Caller, chatId: string, input: SendInpu
  * Saves an edit of one ad in the chat with its waiting job. The ad must be a finished one in this
  * same chat. It stays selected while the new version is made, so complete() can move on from it.
  */
-export async function editInChat(caller: Caller, chatId: string, input: EditInput): Promise<SendResult> {
+export async function editInChat(caller: Member, chatId: string, input: EditInput): Promise<SendResult> {
   const { userId, workspaceId } = caller;
   const { action, sourceAssetId, idempotencyKey } = input;
   if (!RowId.safeParse(chatId).success) return { ok: false, error: "not_found" };
@@ -322,6 +339,7 @@ export async function editInChat(caller: Caller, chatId: string, input: EditInpu
   if (!prompt) return { ok: false, error: "nothing_to_remove" };
 
   return saveOnce(caller, idempotencyKey, async (tx) => {
+    if (!(await chatIsOpen(tx, caller, chatId))) return { ok: false, error: "ad_not_found" };
     const source = await findAd(tx, caller, sourceAssetId);
     if (source?.chatId !== chatId) return { ok: false, error: "ad_not_found" };
     await requireLiveUser(tx, userId);
@@ -334,7 +352,7 @@ export async function editInChat(caller: Caller, chatId: string, input: EditInpu
       sourceAssetId,
       idempotencyKey,
     });
-    const jobId = await queueEdit(tx, message, { action, sourceAssetId, prompt, direction: source.direction });
+    const jobId = await queueEdit(tx, caller, message, { action, sourceAssetId, prompt, direction: source.direction });
     await tx.orm.public.Chat.where({ id: chatId, workspaceId }).updateAll({
       selectedAssetId: sourceAssetId,
       updatedAt: new Date(),
@@ -344,11 +362,11 @@ export async function editInChat(caller: Caller, chatId: string, input: EditInpu
 }
 
 /** Shows another version. False when the chat or the ad is unknown, in another chat or in another workspace. */
-export async function selectAsset(caller: Caller, chatId: string, assetId: string): Promise<boolean> {
+export async function selectAsset(caller: Member, chatId: string, assetId: string): Promise<boolean> {
   const { workspaceId } = caller;
   if (!RowId.safeParse(chatId).success || !RowId.safeParse(assetId).success) return false;
   const ad = await findAd(db, caller, assetId);
-  if (ad?.chatId !== chatId) return false;
+  if (ad?.chatId !== chatId || !(await chatIsOpen(db, caller, chatId))) return false;
   return (await db.orm.public.Chat.where({ id: chatId, workspaceId }).updateAndCount({ selectedAssetId: ad.id })) === 1;
 }
 
@@ -369,10 +387,10 @@ export async function getAdImage(caller: Caller, assetId: string): Promise<{ pub
 }
 
 /** Changes an ad's headline, or removes it with null. The image itself never changes (invariant 6). */
-export async function saveHeadline(caller: Caller, assetId: string, headline: string | null): Promise<boolean> {
+export async function saveHeadline(caller: Member, assetId: string, headline: string | null): Promise<boolean> {
   const { workspaceId } = caller;
   const ad = RowId.safeParse(assetId).success ? await findAd(db, caller, assetId) : null;
-  if (!ad) return false;
+  if (!ad || !(await chatIsOpen(db, caller, ad.chatId))) return false;
   return (await db.orm.public.Asset.where({ id: ad.id, workspaceId, kind: "result" }).updateAndCount({ headline })) === 1;
 }
 
