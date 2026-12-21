@@ -8,8 +8,8 @@ export default function ChatNotFound() {
     <StudioPanel aria-label="Chat not found" className="lg:h-full">
       <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16 text-center">
         <SearchX aria-hidden className="size-8 text-ink-muted" strokeWidth={1.75} />
-        <h1 className="font-display text-h2 font-bold">This chat doesn&apos;t exist.</h1>
-        <p className="max-w-sm text-body text-ink-muted">It may have been deleted, or the link is wrong.</p>
+        <h1 className="font-display text-h2 font-bold">This chat isn&apos;t here.</h1>
+        <p className="max-w-sm text-body text-ink-muted">It may belong to another account or team, or the link is wrong. Switch from the account menu to check.</p>
         <Link href="/" className={buttonClasses({ variant: "action" })}>
           New chat
         </Link>

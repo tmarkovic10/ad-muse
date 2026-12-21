@@ -125,6 +125,9 @@ export function StudioDemos() {
         <ol className="flex w-full max-w-xl flex-col gap-5">
           <MessageBubble role="user" text="Create a luxury perfume campaign for our new fragrance." time="10:24" />
           <MessageBubble role="user" label="Background · Ad 2" text="A marble table at sunset." time="10:27" />
+          <MessageBubble role="user" sender={{ name: "You", initials: "TM" }} text="Warmer light on the second one." time="10:28" />
+          <MessageBubble role="user" sender={{ name: "Ana Ruiz", initials: "AR" }} label="Remove · Ad 1" text="The cup." time="10:29" />
+          <MessageBubble role="user" sender={{ name: "a.very.long.address@studio-example.com", initials: "A" }} text="Try a plain background." time="10:30" />
           <MessageBubble role="assistant" text="Perfect. Here are 3 ad concepts for your perfume." time="10:25" />
         </ol>
       </Row>
@@ -132,6 +135,9 @@ export function StudioDemos() {
       <Row name="Sidebar, empty">
         <div className="h-64 w-80 max-w-full">
           <ChatSidebar chats={[]} now={now} />
+        </div>
+        <div className="h-64 w-80 max-w-full">
+          <ChatSidebar chats={[]} now={now} team />
         </div>
       </Row>
     </Panel>

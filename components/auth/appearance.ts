@@ -68,13 +68,3 @@ export const authFormAppearance = {
     alert: "rounded-md",
   },
 } as const;
-
-/** The account menu: a bare avatar trigger, our type in the popover. */
-export const accountMenuAppearance = {
-  elements: {
-    rootBox: "flex",
-    userButtonTrigger: "rounded-full focus:shadow-none focus-visible:shadow-glow",
-    userButtonPopoverCard: "rounded-lg border border-line shadow-none",
-    userButtonPopoverActionButton: "font-sans text-ink",
-  },
-} as const;

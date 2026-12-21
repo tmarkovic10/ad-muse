@@ -12,7 +12,8 @@ export type PromptAction = (state: PromptFormState, formData: FormData) => Promi
 /** One signed upload: where the browser sends the photo, and the fields the server signed. */
 export type SignedUpload = { uploadId: string; url: string; fields: Record<string, string> };
 
-export type CreateUploadAction = () => Promise<SignedUpload>;
+/** Refused when the page was drawn for another account than the one open now. */
+export type CreateUploadAction = (workspaceId: string) => Promise<SignedUpload | { error: string }>;
 
 /** What Send does: new ads from the product photo, or a new version of the selected ad. */
 export type PromptMode = "generate" | "edit" | "background" | "remove";

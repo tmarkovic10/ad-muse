@@ -16,7 +16,7 @@ import { getUsage, listChats } from "@/lib/data/studio";
 const loadChats = cache(async () => {
   const caller = await requireWorkspace();
   const chats = await listChats(caller);
-  return { chats, now: new Date() };
+  return { chats, now: new Date(), team: caller.workspaceId !== caller.userId };
 });
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75 } as const;
@@ -37,13 +37,13 @@ async function Header() {
 }
 
 async function Sidebar() {
-  const { chats, now } = await loadChats();
-  return <ChatSidebar chats={chats} now={now} />;
+  const { chats, now, team } = await loadChats();
+  return <ChatSidebar chats={chats} now={now} team={team} />;
 }
 
 async function Drawer() {
-  const { chats, now } = await loadChats();
-  return <ChatsDrawer chats={chats} now={now} />;
+  const { chats, now, team } = await loadChats();
+  return <ChatsDrawer chats={chats} now={now} team={team} />;
 }
 
 export default function StudioLayout({ children }: LayoutProps<"/">) {

@@ -96,7 +96,7 @@ export function StudioChat({ chat, action, retry, selectAd }: StudioChatProps) {
           {chat.messages.map((message) => {
             const generation = message.generation;
             return (
-              <MessageBubble key={message.id} role={message.role} text={message.text} label={message.label} time={formatClock(message.createdAt)}>
+              <MessageBubble key={message.id} role={message.role} text={message.text} sender={message.sender} label={message.label} time={formatClock(message.createdAt)}>
                 {message.photo ? (
                   <ImageTile src={message.photo.url} alt={message.photo.alt} sizes="160px" className="size-40" />
                 ) : null}

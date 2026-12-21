@@ -10,5 +10,14 @@ export const maxDuration = 150;
 export default async function NewChatPage() {
   const caller = await requireWorkspace();
   const usage = await getUsage(caller);
-  return <NewAdForm action={sendPrompt} createUpload={createUpload} maxConcepts={usage.maxVariations} />;
+  // A draft belongs to the account it was started in, so switching starts a new form.
+  return (
+    <NewAdForm
+      key={caller.workspaceId}
+      workspaceId={caller.workspaceId}
+      action={sendPrompt}
+      createUpload={createUpload}
+      maxConcepts={usage.maxVariations}
+    />
+  );
 }

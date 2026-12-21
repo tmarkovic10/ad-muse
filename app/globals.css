@@ -3,6 +3,8 @@
 @layer theme, base, clerk, components, utilities;
 
 @import "tailwindcss";
+/* The account menu (components/studio/account-menu.tsx). */
+@import "@clerk/nextjs/preview/styles.css" layer(clerk);
 
 /*
  * AdMuse design tokens. The only place raw colors, fonts and radii live.
@@ -133,6 +135,28 @@
   }
   &:has([data-focus]) {
     @slot;
+  }
+}
+
+/* Clerk's preview components read their own variables. They only point at our tokens, and need a color scheme. */
+@layer clerk {
+  :root {
+    color-scheme: light;
+    --cl-color-page: var(--color-cream);
+    --cl-color-surface: var(--color-cream);
+    --cl-color-neutral: var(--color-ink);
+    --cl-color-foreground: var(--color-ink);
+    --cl-color-foreground-secondary: var(--color-ink-muted);
+    --cl-color-border: var(--color-line);
+    --cl-color-border-subtle: var(--color-line-soft);
+    --cl-color-brand: var(--color-ink);
+    --cl-color-brand-foreground: var(--color-cream);
+    --cl-color-negative: var(--color-danger);
+    --cl-color-positive: var(--color-teal-deep);
+    --cl-color-ring: var(--color-teal);
+    --cl-font-family-sans: var(--font-inter);
+    --cl-radius-lg: var(--radius-md);
+    --cl-radius-xl: var(--radius-lg);
   }
 }
 

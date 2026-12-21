@@ -39,11 +39,22 @@ const MESSAGES = {
   photo_unavailable: "Couldn't check your photo. Try again.",
   photo_used: "This photo is already in another chat. Add it again.",
   account_deleted: "This account is being deleted.",
+  switched: "You switched accounts in another tab. Reload this page to continue here.",
 };
 
-/** Signs one photo upload to a private address the server picks in the user's own folder. */
-export async function createUpload(): Promise<SignedUpload> {
+/**
+ * True when the page was drawn for the account or team that is open now. Each tab remembers its own,
+ * but the browser has one session cookie, so an old tab could save a new chat in the wrong place.
+ * Only compared: what the caller can reach always comes from the session.
+ */
+function drawnFor(caller: Caller, workspaceId: unknown) {
+  return z.string().max(100).safeParse(workspaceId).data === caller.workspaceId;
+}
+
+/** Signs one photo upload to a private address the server picks in the open account's folder. */
+export async function createUpload(workspaceId: string): Promise<SignedUpload | { error: string }> {
   const caller = await requireWorkspace();
+  if (!drawnFor(caller, workspaceId)) return { error: MESSAGES.switched };
   return signUpload(caller.workspaceId);
 }
 
@@ -86,6 +97,7 @@ export async function sendPrompt(_previous: PromptFormState, formData: FormData)
 
 /** Checks the photo with Cloudinary first, and only then saves the chat with it. */
 async function startChat(caller: Caller, input: SendInput, formData: FormData) {
+  if (!drawnFor(caller, formData.get("workspaceId"))) return { ok: false, error: "switched" } as const;
   const uploadId = z.uuid().safeParse(formData.get("uploadId"));
   if (!uploadId.success) return { ok: false, error: "photo_not_found" } as const;
   const confirmed = await confirmUpload(caller.workspaceId, uploadId.data);

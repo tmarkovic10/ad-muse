@@ -25,7 +25,7 @@ async function refusal(response: Response): Promise<string> {
 }
 
 /** Uploads a photo from the browser straight to Cloudinary, at an address the server picked and signed. */
-export function usePhotoUpload(createUpload: CreateUploadAction) {
+export function usePhotoUpload(createUpload: CreateUploadAction, workspaceId: string) {
   const [upload, setUpload] = useState<PhotoUpload>({ status: "empty", draft: null });
   const file = useRef<File | null>(null);
   const running = useRef<AbortController | null>(null);
@@ -46,7 +46,12 @@ export function usePhotoUpload(createUpload: CreateUploadAction) {
     setUpload({ status: "uploading", draft: null });
     let next: PhotoUpload;
     try {
-      const { uploadId, url, fields } = await createUpload();
+      const signed = await createUpload(workspaceId);
+      if ("error" in signed) {
+        if (!controller.signal.aborted) setUpload({ status: "failed", draft: null, error: signed.error });
+        return;
+      }
+      const { uploadId, url, fields } = signed;
       const body = new FormData();
       for (const [name, value] of Object.entries(fields)) body.append(name, value);
       body.append("file", picked);

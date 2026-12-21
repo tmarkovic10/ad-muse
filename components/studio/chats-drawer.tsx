@@ -11,10 +11,11 @@ import { ChatSidebar } from "./chat-sidebar";
 type ChatsDrawerProps = {
   chats: ChatSummary[];
   now: Date;
+  team?: boolean;
 };
 
 /** Below xl: a "Chats" button that opens the sidebar in a sheet, and New chat. */
-export function ChatsDrawer({ chats, now }: ChatsDrawerProps) {
+export function ChatsDrawer({ chats, now, team }: ChatsDrawerProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -33,7 +34,7 @@ export function ChatsDrawer({ chats, now }: ChatsDrawerProps) {
         New chat
       </Link>
       <Sheet open={open} onOpenChange={setOpen} title="Chats">
-        <ChatSidebar chats={chats} now={now} onNavigate={() => setOpen(false)} />
+        <ChatSidebar chats={chats} now={now} team={team} onNavigate={() => setOpen(false)} />
       </Sheet>
     </div>
   );

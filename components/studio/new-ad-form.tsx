@@ -47,12 +47,14 @@ type NewAdFormProps = {
   createUpload: CreateUploadAction;
   /** The most concepts the user's plan allows in one generate. */
   maxConcepts: number;
+  /** The account or team this page was drawn for. The server compares it with the open one. */
+  workspaceId: string;
 };
 
 /** The empty state: a product photo, a prompt, how many concepts, then Generate. */
-export function NewAdForm({ action, createUpload, maxConcepts }: NewAdFormProps) {
+export function NewAdForm({ action, createUpload, maxConcepts, workspaceId }: NewAdFormProps) {
   const [state, formAction, pending] = useActionState(action, initialPromptState);
-  const photo = usePhotoUpload(createUpload);
+  const photo = usePhotoUpload(createUpload, workspaceId);
   const [prompt, setPrompt] = useState("");
   const [concepts, setConcepts] = useState(String(Math.min(3, maxConcepts)));
   const over = prompt.length > PROMPT_LIMIT;
@@ -160,6 +162,7 @@ export function NewAdForm({ action, createUpload, maxConcepts }: NewAdFormProps)
               />
               {photo.draft ? (
                 <>
+                  <input type="hidden" name="workspaceId" value={workspaceId} />
                   <input type="hidden" name="uploadId" value={photo.draft.uploadId} />
                   <input type="hidden" name="idempotencyKey" value={photo.draft.idempotencyKey} />
                 </>
