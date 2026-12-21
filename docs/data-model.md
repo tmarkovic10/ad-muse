@@ -204,8 +204,8 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 | `usageMonth` | date | The month the charge went to. A refund goes back to this month. |
 | `idempotencyKey` | text | `<message key>:<n>` for message jobs; `<failed job id>:retry` for a retry, so a failed job has at most one (plan 06); the browser's key for fill and upscale. `UNIQUE (userId, idempotencyKey)`. |
 | `providerTaskId` | text, unique, nullable | Cloudinary's async task id. |
-| `prompt` | text, nullable | The exact text sent to the image model, written in the transaction that queues the job and sent unchanged (plan 08). CHECK `char_length(prompt) BETWEEN 1 AND 4000`. NULL only for jobs made before plan 08. Never updated. For Edit it is the full `image_to_image` prompt; for Background and Remove it is the effect string put in the signed URL, e.g. `gen_remove:prompt_the cup;remove-shadow_true` (plan 09). For a 16:9 fill it is the whole transformation, `b_gen_fill,c_pad,g_center,w_1920,h_1080` (`fill-v1`, plan 10). |
-| `direction` | text, nullable | The creative direction's key, e.g. `studio-v1` (`lib/actions/ad-direction.ts`); the headline plan reads its clear space (top or left) from it. CHECK `direction ~ '^[a-z]+(-[a-z]+)*-v[0-9]+$'`; CHECK `direction IS NULL OR prompt IS NOT NULL`. Keys are versioned and never reused. An edit (Edit, Background, Remove) copies its source ad's direction, so every version keeps its ad's headline space (plan 09). |
+| `prompt` | text, nullable | The exact text sent to the image model, written in the transaction that queues the job and sent unchanged (plan 08). CHECK `char_length(prompt) BETWEEN 1 AND 4000`. NULL only for jobs made before plan 08. Never updated. For Edit it is the full `image_to_image` prompt; for Background and Remove it is the effect string put in the signed URL, e.g. `gen_remove:prompt_(the cup;the spoon);multiple_true;remove-shadow_true` or `gen_background_replace:prompt_a beach;seed_48213`. The seed gives the same words a new scene each time, and a retry keeps it, so it asks for the same stored result (plan 07). For a 16:9 fill it is the whole transformation, `b_gen_fill,c_pad,g_center,w_1920,h_1080` (`fill-v1`, plan 10). |
+| `direction` | text, nullable | The creative direction's key, e.g. `studio-v1` (`lib/actions/ad-direction.ts`); the headline plan reads its clear space (top or left) from it. CHECK `direction ~ '^[a-z]+(-[a-z]+)*-v[0-9]+$'`; CHECK `direction IS NULL OR prompt IS NOT NULL`. Keys are versioned and never reused. An edit (Edit, Background, Remove) copies its source ad's direction, so every version keeps its ad's headline space (plan 07). |
 | `error` | text, nullable | Short reason. CHECK `(status = 'failed') = (error IS NOT NULL)`; `char_length(error) <= 300`. Details go to the server log, not here. |
 | `createdAt`, `startedAt`, `finishedAt` | timestamptz | CHECK `(status IN ('succeeded','failed')) = (finishedAt IS NOT NULL)`; CHECK `status <> 'queued' OR startedAt IS NULL`. |
 
@@ -256,6 +256,11 @@ A succeeded job always has its result Asset. Both are written in the same transa
 **Retry** (plan 06): `[tx]` a failed job is final, so Retry creates a new Generation on the same message with the key
 `<failed id>:retry`. The chat shows the newest attempt in the first one's place. When it runs, it first looks for an image
 or a running task from the earlier attempts and uses that, because it is already paid for. Only then does it start a new one.
+
+**Edit, Background, Remove** (plan 07): `[tx]` the source must be a `result` in the same chat and owned by the user. Create the
+Message with `sourceAssetId`, one queued Generation with key `<key>:1`, and set `Chat.selectedAssetId` to the source. Edit runs like
+an ad, with the source and the chat's product photo as its two images. Background and Remove `[net]` ask for a signed effect URL
+until it is ready, then `[net]` upload the result to `generations/<id>` as `authenticated`. The URL names one stored result, so asking again is safe.
 
 **Recover** (plan 06): the poll settles a job that is still live 120 s after it started, or was queued. Its image exists:
 complete it. No image, or never started: fail it. Until the sweeper exists, this runs only while the owner has the chat open.

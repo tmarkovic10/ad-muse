@@ -44,7 +44,8 @@ function removeEffect(text: string): string | null {
   const things = thingsToRemove(text);
   if (things.length === 0) return null;
   const prompt = things.length === 1 ? things[0] : `(${things.join(";")})`;
-  return `gen_remove:prompt_${prompt};remove-shadow_true`;
+  // By default only one match goes, so "the white flowers" would leave some behind.
+  return `gen_remove:prompt_${prompt};multiple_true;remove-shadow_true`;
 }
 
 /** The seed makes the same words give a new scene each time. A retry keeps it, so it finds the same image. */

@@ -35,8 +35,8 @@ async function main() {
   for (const text of hostile) {
     for (const action of ["background", "remove"] as const) {
       const path = new URL(effectUrl(missing, editInstruction(action, text) ?? "")).pathname.split("/authenticated/")[1] ?? "";
-      const safe = /^s--[\w-]{8}--\/e_gen_(remove:prompt_\(?[\w%';-]+\)?;remove-shadow_true|background_replace:prompt_[\w%'-]+;seed_\d+)\/f_png\/v1\/generations\/[\w-]+$/.test(path);
-      report(safe && !/multiple_|e_blur|w_10/.test(path), `${action}: ${JSON.stringify(text)} stays inside the prompt`, path.split("/")[1] ?? "");
+      const safe = /^s--[\w-]{8}--\/e_gen_(remove:prompt_\(?[\w%';-]+\)?;multiple_true;remove-shadow_true|background_replace:prompt_[\w%'-]+;seed_\d+)\/f_png\/v1\/generations\/[\w-]+$/.test(path);
+      report(safe && path.split("multiple_").length <= 2 && !/e_blur|w_10/.test(path), `${action}: ${JSON.stringify(text)} stays inside the prompt`, path.split("/")[1] ?? "");
     }
   }
   report(editInstruction("remove", " ,;/ ") === null, "removing nothing but punctuation asks for text", "null");

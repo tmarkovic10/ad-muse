@@ -10,4 +10,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 04 | [Database (Prisma 8 and Postgres)](04-database.md) | done |
 | 05 | [Product photo upload (Cloudinary)](05-uploads.md) | done |
 | 06 | [First real ads (Cloudinary Image Generation)](06-first-real-ads.md) | done |
-| 07 | [Edit, Background and Remove, with versions](07-edit-ads.md) | approved |
+| 07 | [Edit, Background and Remove, with versions](07-edit-ads.md) | done |

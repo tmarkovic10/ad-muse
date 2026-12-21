@@ -1,6 +1,6 @@
 # 07 · Edit, Background and Remove, with versions
 
-Status: approved
+Status: done
 
 **Request:** Make the edit, background, and remove pills work on the selected ad using the Cloudinary skills. Every edit saves a new version linked to the one it came from, so the user can go back to any version and keep editing from there.
 
@@ -96,14 +96,14 @@ No new design. Everything uses plan 02's tokens and primitives.
 
 ## Steps
 
-- [ ] 1. `lib/actions/edit.ts`: the Edit prompt, the effect strings, the text cleaning and the seed. `startGeneration` takes a list of image ids. (check: a table of hostile inputs such as `cup;x/e_blur:2000,(a)` stays inside the prompt, and typecheck passes)
-- [ ] 2. `lib/cloudinary/effects.ts`: request the signed effect URL, wait on 423, and store the result privately. (check: a missing source and a wrong secret are refused, free, added to `check:provider`)
-- [ ] 3. `lib/jobs/`: queue an edit, run by action, retry any action, and select by compare and set. (check: typecheck)
-- [ ] 4. `lib/data/`: `editInChat`, `selectAsset`, and view types with action, source, label and version family. (check: step 5)
-- [ ] 5. Extend `scripts/check-jobs.ts`. (check: every line passes, and it cleans up)
-- [ ] 6. `sendPrompt` modes, `selectAd`, the composer, the chat labels, the Versions row and `/design-system`. (check: in the browser with sample chats, whose images aren't in Cloudinary, so edits fail for free)
-- [ ] 7. The 4 real images. (check: the images, the rows and the credits)
-- [ ] 8. Update `docs/data-model.md` (comma list, seed, retry), then run lint, typecheck and build.
+- [x] 1. `lib/actions/edit.ts`: the Edit prompt, the effect strings, the text cleaning and the seed. `startGeneration` takes a list of image ids. (check: a table of hostile inputs such as `cup;x/e_blur:2000,(a)` stays inside the prompt, and typecheck passes)
+- [x] 2. `lib/cloudinary/effects.ts`: request the signed effect URL, wait on 423, and store the result privately. (check: a missing source and a wrong secret are refused, free, added to `check:provider`)
+- [x] 3. `lib/jobs/`: queue an edit, run by action, retry any action, and select by compare and set. (check: typecheck)
+- [x] 4. `lib/data/`: `editInChat`, `selectAsset`, and view types with action, source, label and version family. (check: step 5)
+- [x] 5. Extend `scripts/check-jobs.ts`. (check: every line passes, and it cleans up)
+- [x] 6. `sendPrompt` modes, `selectAd`, the composer, the chat labels, the Versions row and `/design-system`. (check: in the browser with sample chats, whose images aren't in Cloudinary, so edits fail for free)
+- [x] 7. The 4 real images. (check: the images, the rows and the credits)
+- [x] 8. Update `docs/data-model.md` (comma list, seed, retry), then run lint, typecheck and build.
 
 ## Files
 
@@ -140,8 +140,26 @@ No new design. Everything uses plan 02's tokens and primitives.
 
 ## Result
 
-Filled at close-out.
+Built in steps 1 to 8. All three pills work on the selected ad, every edit is a new private image linked to its source, and any version can be selected again and edited from.
+
+- **Real images: 4, as planned.** Remove took 11 s, Edit 35 s, and Background under 30 s. The label stayed sharp in all of them.
+- **An Edit costs 8 Image Generation credits** with two reference images (28 to 36 of 50), against 6 for an ad. The other three added about 0.4 account credits, and that also covers viewing images and the test files.
+- **The tree in the database:** ad → Remove → Edit, ad → Background, and Remove → Remove. Each `parentId` is the ad it was made from.
+- **The repeat claim holds:** a finished effect URL answered again in 0.4 s, and Cloudinary still lists one stored result.
+
+What differed from the plan:
+
+- **Signing.** Cloudinary checks a URL's signature against the plain words, not the encoded ones. Encoding first answered 401 for anything with a space. The free check caught it before any real edit.
+- **`multiple_true` was added to Remove.** Without it, "the white flowers" left one flower behind.
+- **"Could not find" is handled** as its own reason. The docs describe that error for generative replace, and we haven't seen it on Remove.
+- **An older bug was fixed:** in a long chat, hidden screen-reader labels made the whole page scroll.
+- `check:jobs` now has two parts, `ads` and `versions`, which can run at the same time.
+- The Background placeholder is shorter, because the first one was cut off on phones.
+
+Not tested: a failed edit in the live chat (the database checks cover it, and `/design-system` shows the same tile), a Background with no text on a real image, an effect that takes over 90 s, a blurred safety result, and a server crash during a real effect. During the Edit test the selection moved back to the original without a click from the test. The requests looked like clicks from someone else in that window, and the next two edits were selected as designed.
+
+One-pass prompt: "Edit, Background and Remove each save a Message with sourceAssetId and one queued Generation. Edit uses image_to_image with the ad and the product photo. The others request a signed e_gen_background_replace (with a saved seed) or e_gen_remove (multiple, remove-shadow) URL, signed on the plain words, then upload the result to generations/<id> as authenticated. complete() sets parentId and moves the selection only if it is still the source. Show a Versions row and save every pick."
 
 ## What we learned
 
-Filled at close-out.
+If an image never changes, history is free: undo is just pointing at an older one, and a branch is two images with the same parent. The only thing that needs care is the pointer. Move it only if nobody else moved it first, and a slow job can never overrule the user.
