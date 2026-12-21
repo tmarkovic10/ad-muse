@@ -7,6 +7,11 @@ export type PromptFormState =
 
 export type PromptAction = (state: PromptFormState, formData: FormData) => Promise<PromptFormState>;
 
+/** One signed upload: where the browser sends the photo, and the fields the server signed. */
+export type SignedUpload = { uploadId: string; url: string; fields: Record<string, string> };
+
+export type CreateUploadAction = () => Promise<SignedUpload>;
+
 export const initialPromptState: PromptFormState = { status: "idle" };
 
 export const PROMPT_LIMIT = 500;

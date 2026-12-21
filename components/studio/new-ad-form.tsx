@@ -15,10 +15,12 @@ import {
   UPLOAD_HINT,
   UPLOAD_MAX_BYTES,
   UPLOAD_TYPES,
+  type CreateUploadAction,
   type PromptAction,
 } from "./form-state";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
+import { usePhotoUpload } from "./use-photo-upload";
 
 /** Starting points under "Try". Picking one fills the prompt. */
 const SUGGESTIONS = [
@@ -41,19 +43,27 @@ const ALL_CONCEPTS = [2, 3, 4];
 
 type NewAdFormProps = {
   action: PromptAction;
+  /** Asks the server for a signed, private address for one photo. */
+  createUpload: CreateUploadAction;
   /** The most concepts the user's plan allows in one generate. */
   maxConcepts: number;
 };
 
 /** The empty state: a product photo, a prompt, how many concepts, then Generate. */
-export function NewAdForm({ action, maxConcepts }: NewAdFormProps) {
+export function NewAdForm({ action, createUpload, maxConcepts }: NewAdFormProps) {
   const [state, formAction, pending] = useActionState(action, initialPromptState);
-  const [file, setFile] = useState<File | null>(null);
+  const photo = usePhotoUpload(createUpload);
   const [prompt, setPrompt] = useState("");
   const [concepts, setConcepts] = useState(String(Math.min(3, maxConcepts)));
   const over = prompt.length > PROMPT_LIMIT;
-  const ready = file !== null && prompt.trim().length > 0 && !over;
+  const ready = photo.status === "done" && prompt.trim().length > 0 && !over;
   const error = state.status === "error" ? state.message : undefined;
+  const hint =
+    photo.status === "uploading"
+      ? "Uploading your photo…"
+      : photo.status === "done"
+        ? "Making ads isn't connected yet. This saves your chat."
+        : "Add a photo to start.";
   const range = maxConcepts > MIN_CONCEPTS ? `${MIN_CONCEPTS} to ${maxConcepts}` : `${MIN_CONCEPTS}`;
 
   return (
@@ -74,7 +84,10 @@ export function NewAdForm({ action, maxConcepts }: NewAdFormProps) {
             accept={UPLOAD_TYPES}
             maxBytes={UPLOAD_MAX_BYTES}
             hint={UPLOAD_HINT}
-            onFileChange={setFile}
+            onFileChange={photo.pick}
+            status={photo.status === "empty" ? undefined : photo.status}
+            error={photo.error}
+            onRetry={photo.retry}
             disabled={pending}
           />
 
@@ -126,7 +139,7 @@ export function NewAdForm({ action, maxConcepts }: NewAdFormProps) {
                   role={error ? "alert" : undefined}
                   className={error ? "text-danger" : "text-ink-muted"}
                 >
-                  {error ?? "Generating arrives with the backend."}
+                  {error ?? hint}
                 </p>
                 <span aria-live="polite" className={cx("shrink-0", over ? "text-danger" : "text-ink-muted")}>
                   {prompt.length} / {PROMPT_LIMIT}
@@ -146,6 +159,12 @@ export function NewAdForm({ action, maxConcepts }: NewAdFormProps) {
                 className="[&_button]:min-w-12"
               />
               <input type="hidden" name="variations" value={concepts} />
+              {photo.draft ? (
+                <>
+                  <input type="hidden" name="uploadId" value={photo.draft.uploadId} />
+                  <input type="hidden" name="idempotencyKey" value={photo.draft.idempotencyKey} />
+                </>
+              ) : null}
             </div>
 
             <Button

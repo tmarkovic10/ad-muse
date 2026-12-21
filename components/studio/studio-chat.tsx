@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import type { Chat, Generation } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
+import { ImageTile } from "@/components/ui/image-tile";
 import { Pill } from "@/components/ui/pill";
 import { Composer, type ComposerHandle } from "./composer";
 import { formatClock } from "./format";
@@ -76,6 +77,9 @@ export function StudioChat({ chat, action, onSelectAsset }: StudioChatProps) {
             const prompt = chat.messages.slice(0, index).findLast((m) => m.role === "user")?.text ?? "";
             return (
               <MessageBubble key={message.id} role={message.role} text={message.text} time={formatClock(message.createdAt)}>
+                {message.photo ? (
+                  <ImageTile src={message.photo.url} alt={message.photo.alt} sizes="160px" className="size-40" />
+                ) : null}
                 {generation ? (
                   <div className="flex flex-col gap-3">
                     <VariationGrid

@@ -9,6 +9,12 @@ type ImageTileProps = {
   className?: string;
 };
 
+/**
+ * Photos from Cloudinary arrive as signed URLs, already resized. They skip Next's image
+ * optimizer, which would keep and serve its own copy of a private photo.
+ */
+const isSigned = (src: string) => src.startsWith("https://res.cloudinary.com/");
+
 /** A rounded photo. Selected adds the teal glow ring. */
 export function ImageTile({ src, alt, sizes, selected, className }: ImageTileProps) {
   return (
@@ -19,7 +25,7 @@ export function ImageTile({ src, alt, sizes, selected, className }: ImageTilePro
         className,
       )}
     >
-      <Image src={src} alt={alt} fill sizes={sizes} className="object-cover" />
+      <Image src={src} alt={alt} fill sizes={sizes} unoptimized={isSigned(src)} className="object-cover" />
     </div>
   );
 }

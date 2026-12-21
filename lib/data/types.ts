@@ -28,6 +28,8 @@ export type Message = {
   role: "user" | "assistant";
   text: string;
   createdAt: Date;
+  /** The product photo sent with this message. */
+  photo: Asset | null;
   generation: Generation | null;
 };
 
@@ -59,7 +61,7 @@ export type Usage = {
 };
 
 export type StartGenerationInput = {
-  chatId?: string;
+  chatId: string;
   prompt: string;
   mode: "generate" | "edit";
   /** How many concepts to make. */
@@ -69,3 +71,13 @@ export type StartGenerationInput = {
 export type StartGenerationResult =
   | { ok: true; chatId: string }
   | { ok: false; error: "not_connected" | "not_found" | "over_plan" };
+
+export type CreateChatInput = {
+  prompt: string;
+  /** One per draft, made by the browser. A repeat returns the chat it already made. */
+  idempotencyKey: string;
+};
+
+export type CreateChatResult =
+  | { ok: true; chatId: string }
+  | { ok: false; error: "photo_used" | "account_deleted" };

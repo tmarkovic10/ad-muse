@@ -6,6 +6,9 @@ import { Upload } from "lucide-react";
 import { cx, focusRing } from "./cx";
 
 export type FileDropPreview = { url: string; name: string };
+export type FileDropStatus = "uploading" | "done" | "failed";
+
+const statusText: Record<FileDropStatus, string> = { uploading: "Uploading…", done: "Ready", failed: "Not uploaded" };
 
 type FileDropProps = {
   /** Read by screen readers, for example "Product photo". */
@@ -19,6 +22,10 @@ type FileDropProps = {
   onFileChange?: (file: File | null) => void;
   /** An error from outside, shown under the zone. */
   error?: string;
+  /** Where the chosen file's upload is. Leave it out when nothing uploads. */
+  status?: FileDropStatus;
+  /** Shows "Try again" when the upload failed. */
+  onRetry?: () => void;
   disabled?: boolean;
   /** Starts in the chosen state, for showing it on the design system page. */
   defaultPreview?: FileDropPreview;
@@ -42,6 +49,8 @@ export function FileDrop({
   hint,
   onFileChange,
   error,
+  status,
+  onRetry,
   disabled,
   defaultPreview,
   defaultDragOver = false,
@@ -116,8 +125,20 @@ export function FileDrop({
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{preview.name}</p>
-            <p className="font-mono text-xs uppercase tracking-label text-ink-muted">Product photo</p>
-            <div className="mt-1 flex gap-3">
+            <p role="status" className="font-mono text-xs uppercase tracking-label text-ink-muted">
+              {status ? statusText[status] : "Product photo"}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {status === "failed" && onRetry ? (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={onRetry}
+                  className={cx("rounded-sm text-sm underline underline-offset-4 transition hovered:text-ink-muted", focusRing)}
+                >
+                  Try again
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={disabled}
