@@ -113,7 +113,7 @@ No generations. Storage and bandwidth stay far under the 25 free credits. `check
 
 ## Risks and open questions
 
-- **You need to turn on strict transformations** (Cloudinary Console → Settings → Security). Photos are protected without it, because `authenticated` files need a signature for every size. It guards public files, such as results before they are renamed.
+- **Strict transformations had to be turned on by the user** (Cloudinary Console → Settings → Security, done 2026-12-21). Photos are protected without it, because `authenticated` files need a signature for every size. It guards public files, such as results before they are renamed.
 - **A signed URL is a bearer link.** Anyone the user gives it to can open it, and it doesn't expire. Expiring links need Cloudinary's token access, a paid feature. The path in it also contains the Clerk user id.
 - **Photos over 25 megapixels are refused** by the Free plan, even under 10 MB (some phones shoot 48). The error says so.
 - **Nothing limits how many photos a signed-in user can upload** and never send. Worth a limit before launch.
@@ -130,7 +130,7 @@ Built in steps 1 to 7. A photo goes from the browser to a private address in the
 - **A refused file type gets its own message** ("That file isn't a JPG, PNG or WebP."), found by sending a renamed GIF.
 - **Steps 1 and 2, and steps 3 to 6, share commits.** The data layer, action and form only typecheck together.
 
-`npm run check:uploads`: every check passes except one, "strict transformations are on". The setting is off in the account and only the user can change it. Private photos don't depend on it.
+`npm run check:uploads`: all 36 checks pass. Strict transformations were off when this was built. The user turned them on afterwards, and the script then confirmed it.
 
 Checked in Chrome: 11 MB file, renamed GIF, Remove while uploading, failed upload and "Try again", a forged `uploadId` (nothing saved), a double click (one chat), 1400 px and 390 px. Not checked: a photo over 25 megapixels, so its message is based on the documented limit, not a seen error.
 

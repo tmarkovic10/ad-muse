@@ -8,7 +8,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-
 # AdMuse
 
 AI product ad studio. A signed in user uploads a product photo, describes the ad, gets 2 to 4 variations from Cloudinary, refines one by chatting, adds a headline, resizes it to square, 4 by 5 or 16 by 9, and downloads it. Every chat is saved. Free and Pro plans have monthly generation limits.
@@ -26,7 +25,7 @@ This file is the project's memory and holds every decision that is still true. E
 node -v                                # Node 24 (no .nvmrc yet), because Prisma 8 wants Node 22.18, 24.11 or 26
 npm run dev                            # starts the app on localhost port 3000
 npm run lint
-npm run typecheck                      # tsc --noEmit (add the script if missing)
+npm run typecheck                      # tsc --noEmit
 npm run build
 npx prisma contract emit               # after any change to the contract
 npx prisma migration plan --name <what>   # plan a migration from the contract, then commit it
@@ -35,24 +34,19 @@ npx prisma migration status            # check what is applied
 npx prisma@prev studio --url "$DATABASE_URL"   # browse the data, from a folder outside the project (Prisma 8 has no Studio)
 npx tsx prisma/seed.ts <clerkUserId…>  # dev sample chats for those users (refuses a user who already has chats)
 npm run check:db                       # prove the database refuses cross-user rows, broken CHECKs and duplicate keys (rolls back)
-npm run check:uploads                  # prove Cloudinary refuses unsigned access and access from another user (added with uploads)
-npm run setup:cloudinary               # create or fix the results upload preset (added with the first real ads)
-npm run check:provider                 # one real generation through the provider, and it asks first (added with the first real ads)
-npm run check:credits                  # prove double clicks, retries and races never overcharge, on the database (added with billing)
-npm run sweep                          # resolve stuck jobs (added with failure handling)
-npm run audit:credits                  # check the credit invariant (added with failure handling)
+npm run check:uploads                  # prove Cloudinary refuses unsigned access and access from another user
+# Not built yet: setup:cloudinary and check:provider (first real ads), check:credits (billing), sweep and audit:credits (failure handling)
 ```
 
 ## Docs first
 
-Never assume a version. Read `package.json` and `npm ls`, then the docs for those versions.
+Never assume a version. Read `package.json` and `npm ls`, then the docs for those versions. When a skill and the installed package disagree, trust the package source.
 
 - **Next.js.** Use the bundled docs in `node_modules/next/dist/docs/`. Next.js 16 uses `proxy.ts`, not `middleware.ts`.
 - **Clerk.** Use the Clerk skills (`clerk`, `clerk-setup`, `clerk-nextjs-patterns`, `clerk-billing`) and the Clerk MCP.
 - **Cloudinary.** Use the Cloudinary plugin's MCP servers and skills (`cloudinary-docs`, `cloudinary-transformations`, `cloudinary-upload`, `cloudinary-next`). For Image Generation read the API reference at https://cloudinary.com/documentation/image_generation_api_reference
 - **Prisma and Postgres.** Prisma ORM 8, which is a release candidate. Pin one exact version, because Prisma promises no compatibility between release candidates. Never write version 7 code from memory (`PrismaClient`, `schema.prisma`, `prisma migrate`). Use the Prisma 8 docs, the `prisma-orm-setup` skill, the Prisma MCP, and the PostgreSQL docs for constraints, transactions and locking.
 - **Browser.** Use the Playwright MCP for screenshots.
-- When a skill and the installed package disagree, trust the package source.
 
 ## Who owns what
 
@@ -60,7 +54,7 @@ Each kind of data has one source of truth. Ask before moving a responsibility.
 
 - **Identity.** Clerk owns it, with the themed `<SignIn />` and `<SignUp />`. `proxy.ts` is the optimistic gate with an allow list (`/sign-in`, `/sign-up`, `/pricing`). `requireUserId()` in `lib/auth.ts` is the real check, and it goes on the first line of every page, route handler, server action and async part of a layout (a layout can't await at its top under Cache Components). It reads `auth()` and calls `redirectToSignIn()` with no session. The proxy's allow list is a plain function, because `createRouteMatcher` is deprecated in `@clerk/nextjs` 7, and the proxy gives a real 307 where a page under `loading.tsx` could only redirect after streaming. The account menu is Clerk's `<UserButton />`, at the bottom of the sidebar and behind the header avatar (plan 03). A thin `User` row (its id is the Clerk user id) is inserted with the first write, for foreign keys. Never copy email, name or plan.
 - **Plans.** Clerk Billing owns them. The plans are `free` and `pro`, and the Pro features are `four_variations`, `hd_download` and `full_history`. `lib/entitlements.ts` is the only code that knows plan keys, and it turns `has()` into numbers from `lib/plans.ts`. Everything else asks for entitlements.
-- **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. `lib/data/studio.ts` reads Postgres, and `lib/data/images.ts` turns a `samples/…` public id into `/samples/<file>.png` until Cloudinary signs URLs (plan 04). Components take view types from `lib/data/types.ts` and never import `lib/data` functions, so swapping the source touches only `lib/data/` (plan 02). The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration.
+- **Data.** Postgres through Prisma 8, and not MongoDB, because the data is relational and credits need transactions, foreign keys and check constraints. The contract is `prisma/contract.prisma` and migrations are in `migrations/` (committed, and never edited once applied). There is one client, in `prisma/db.ts`. Queries live in `lib/data/`, and every function takes `userId`. `lib/data/studio.ts` reads Postgres, and `lib/data/images.ts` signs a URL for every image it reads, except the seeded `samples/…` ids, which come from `public/samples` (plan 05). Components take view types from `lib/data/types.ts` and never import `lib/data` functions, so swapping the source touches only `lib/data/` (plan 02). The agreed model is `docs/data-model.md`. Change it only with the user, and with a migration.
 - **Images.** Cloudinary makes and stores every pixel. All calls are in `lib/cloudinary/`, and jobs only call its start, check and find. There is no fake image provider.
 - **Jobs.** `lib/jobs/` claims, starts, completes, fails and sweeps, and once billing is built it also reserves (the message first, then a conditional charge). The `Generation` table is the queue and the ledger. Jobs run in `after()` once the transaction commits and check Cloudinary every 2 s, and the studio polls a narrow route per message every 2 s.
 - **Actions.** `lib/actions/` maps each pill to its provider call and credit cost.
@@ -104,37 +98,26 @@ Correctness rests on these. Never break one without asking. Every plan says whic
 Designs arrive as images attached to the prompt. Pages match them in layout, spacing, colors, type, radii, icons and copy.
 
 - A UI plan describes the design well enough to build without the image. Map every value to a token and list the missing ones as proposed tokens.
-- Icons come from the chosen library.
-- For photos the design shows but the repo lacks (product shots, ad examples, avatars), ask in the question panel before building whether the user will provide them or you should use free stock images (Unsplash, Picsum) for now. Mark stock images as placeholders, list them in the plan, and allow their host in `next.config.ts`.
+- For photos the design shows but the repo lacks (product shots, ad examples, avatars), ask in the question panel before building whether the user will provide them or you should use free stock images (Unsplash, Picsum) for now. Mark stock images as placeholders, list them in the plan, and allow their host in `next.config.ts`. Look at each one at full size before using it. Brand labels hide at thumbnail size (plan 02 caught a "Miss Dior" label).
 - Anything without a data source yet is a decision in the plan, and is never faked. Designs are desktop, so derive the phone layouts and list the choices.
 - After building, screenshot at 1440 px and 390 px, compare, list the differences, fix them, and repeat.
 
 ## Known gotchas
 
-- **Prisma 8.** The contract file must start with `// use prisma-8`, or `contract emit` skips it silently. Run `npx prisma contract emit` after every change. There is no `PrismaClient` and no driver adapter, and queries go through `db.orm`. The config file is `prisma.config.ts`, and it starts with `import "dotenv/config"`.
-- **Prisma in dev.** Keep one client on `globalThis`, or hot reload opens new connections.
-- **Migrations.** `migrate dev`, `migrate deploy`, `migrate reset` and `db push` do not exist in Prisma 8. Plan with `migration plan`, apply with `db migrate`, and trust `npx prisma migration status` for what is applied. `db update` changes the database straight from the contract without a migration file, so never use it.
-- **Check constraints and partial indexes.** Write them in the contract (`@@check`, and `where` on `@@index`), then read the planned migration SQL to confirm they are there. Their SQL is never parsed, so quote camelCase columns (`"parentId"`), or Postgres reads `parentid` and the migration fails.
-- **Enums and relations.** Prisma 8 enums are `text` columns with a generated CHECK, because a column can't use a native Postgres enum. `onDelete` defaults to `Restrict`, so write it on every relation (`NoAction` for the same-chat keys, or a cascade is blocked).
-- **No increment.** Prisma 8 has no `{ increment: n }`, so the conditional charge (`used + cost <= limit`) is one raw SQL statement through `db.raw.sql`, inside the transaction.
-- **Prisma errors.** There are no P2002 style codes. A unique violation has `error.sqlState` 23505. Foreign key (23503) and check (23514) are Postgres's own codes, and arrive the same way, with `error.constraint` (plan 04). Inside `tx.transaction(inner => …)` query through `inner`, not `tx`.
-- **Seed and Studio.** Prisma 8 has no seed command and no Studio. Seed with a plain script that imports `db`, and browse data with Prisma 7's Studio from outside the project. `package.json` isn't ESM, so scripts wrap their work in `main()` (no top-level await), and ORM `.all()` returns a thenable, not a `Promise`.
+- **Prisma 8.** The contract file must start with `// use prisma-8`, or `contract emit` skips it silently. Run `npx prisma contract emit` after every change. There is no `PrismaClient` and no driver adapter, and queries go through `db.orm`. The config file is `prisma.config.ts`, and it starts with `import "dotenv/config"`. Keep one client on `globalThis`, or hot reload opens new connections.
+- **Migrations, seed and Studio.** `migrate dev`, `migrate deploy`, `migrate reset` and `db push` do not exist in Prisma 8. Plan with `migration plan`, apply with `db migrate`, and trust `npx prisma migration status` for what is applied. `db update` changes the database straight from the contract without a migration file, so never use it. Prisma 8 has no seed command and no Studio. Seed with a plain script that imports `db`, and browse data with Prisma 7's Studio from outside the project. `package.json` isn't ESM, so scripts wrap their work in `main()` (no top-level await), and ORM `.all()` returns a thenable, not a `Promise`.
+- **Contract rules.** Write check constraints and partial indexes in the contract (`@@check`, and `where` on `@@index`), then read the planned migration SQL to confirm they are there. Their SQL is never parsed, so quote camelCase columns (`"parentId"`), or Postgres reads `parentid` and the migration fails. Prisma 8 enums are `text` columns with a generated CHECK, because a column can't use a native Postgres enum. `onDelete` defaults to `Restrict`, so write it on every relation (`NoAction` for the same-chat keys, or a cascade is blocked).
+- **Prisma writes and errors.** Prisma 8 has no `{ increment: n }`, so the conditional charge (`used + cost <= limit`) is one raw SQL statement through `db.raw.sql`, inside the transaction. There are no P2002 style codes. A unique violation has `error.sqlState` 23505. Foreign key (23503) and check (23514) are Postgres's own codes, and arrive the same way, with `error.constraint` (plan 04). Inside `tx.transaction(inner => …)` query through `inner`, not `tx`.
 - **Prisma Postgres URLs.** Use `postgres://…` with `sslmode=verify-full` (`require` makes `pg` warn). The `prisma+postgres://accelerate…` URLs are retired on 1 Dec 2026. A database from `npx create-db` is deleted after 24 hours unless you claim it.
-- **Cache Components and the clock.** Call `connection()` (from `next/server`) before `new Date()` or `randomUUID()` in a server render, inside a Suspense boundary.
+- **Next.js 16.** Call `connection()` (from `next/server`) before `new Date()` or `randomUUID()` in a server render, inside a Suspense boundary. Call `refresh()` (from `next/cache`) before `redirect()`, or the header's usage pill keeps its old number. In `error.tsx`, use `retry`, not `reset`.
 - **Image Generation.** It uses `image_to_image`, `"async": true`, one image per request, takes 20 to 40 s, and refers to the photo by its `asset_id`. It ignores the preset's `type`, so results land as public `upload` and the job renames them to `authenticated`. A repeat start to the same public id bills again. A key without upload permission returns a temporary image, which counts as a failure. A 403 "no active subscription" means the add on was never activated.
-- **Double billing.** An eager AI edit must match the delivered URL exactly, and saving results as new assets avoids this. `f_auto` and widths run the AI again on AI URLs.
-- **Silent failures.** A failed AI transformation that runs on request only shows in `X-Cld-Error`. Give up after 90 s and refund.
-- **Folders.** Check dynamic or fixed folder mode first. In fixed mode the folder is the public id's path, so there is no `asset_folder`, and the Admin API reports `folder`.
-- **Uploads.** Server Actions reject bodies over 1 MB. The browser posts to Cloudinary with params the server chose and signed (never sign params the browser chose), and the server confirms the file with the Admin API before any row is saved. Strict transformations block the unsigned URLs that `CldImage` makes.
-- **Cloudinary SDK timeout.** Its `timeout` option never aborts, so wrap calls in our own timeout.
+- **AI edits by URL.** An eager AI edit must match the delivered URL exactly, and saving results as new assets avoids this. `f_auto` and widths run the AI again on AI URLs. A failed AI transformation that runs on request only shows in `X-Cld-Error`. Give up after 90 s and refund.
+- **Uploads.** Server Actions reject bodies over 1 MB. The browser posts to Cloudinary with params the server chose and signed (never sign params the browser chose), and the server confirms the file with the Admin API before any row is saved. Strict transformations block the unsigned URLs that `CldImage` makes. The browser sends back only the upload id, never a path, and the server rebuilds `users/<userId>/uploads/<uploadId>` from the session, so another user's file can't be named (plan 05). The account is in dynamic folder mode, so set `asset_folder` as well as the path in `public_id`. The SDK's `timeout` option never aborts, so wrap calls in our own timeout.
+- **Signed URLs.** Use the default signature length, because this account answers 401 to `long_url_signature`. Signed images are `unoptimized` in `next/image`, because the optimizer would keep and serve its own copy of a private photo (plan 05).
 - **Clerk Billing.** Dev uses Clerk's test gateway (card 4242 4242 4242 4242). Production needs your own Stripe, and only USD works.
 - **Clerk theming.** Variables on `ClerkProvider` point at tokens (`var(--color-ink)`). Put `elements` classes on each component, because on the provider they leak into the profile modal. Clerk caps inputs at 36 px, so add `max-h-none`. The Clerk CLI writes keys to `.env.local`, so move them to `.env`. Clerk's CSS is in no layer and beats Tailwind's utilities, so keep `cssLayerName: "clerk"` and `@layer theme, base, clerk, components, utilities;` at the top of `globals.css`. Its `cardBox` hides overflow and is 2 px narrower than its card, so keep `overflow-visible` on it, or input edges, focus rings and the "Last used" badge get cut.
-- **Layout data after an action.** Call `refresh()` (from `next/cache`) before `redirect()`, or the header's usage pill keeps its old number.
 - **Grid overflow.** Grid items default to `min-width: auto`, so one nowrap or sideways-scrolling child widens the whole column at 390 px. Give grid items `min-w-0`, or use `minmax(0,1fr)` tracks. In a fixed-height layout, also pin the row (`grid-rows-[minmax(0,1fr)]`), or it grows with its content and the page scrolls instead of the columns.
-- **error.tsx.** Next 16 passes `retry`, not `reset`.
-- **Placeholder photos.** Look at each one at full size before using it. Brand labels hide at thumbnail size (plan 02 caught a "Miss Dior" label).
-- **Class overrides.** There is no tailwind-merge, so a `className` never beats a base class a primitive already sets (`size-9` against `size-12`: whichever comes later in the stylesheet wins). Use the component's prop, or a responsive variant (`max-md:`, `md:`), which always wins.
-- **Stale dev CSS.** Turbopack's dev cache can serve an old `globals.css`. Delete `.next/dev` and restart `npm run dev`.
+- **CSS.** There is no tailwind-merge, so a `className` never beats a base class a primitive already sets (`size-9` against `size-12`: whichever comes later in the stylesheet wins). Use the component's prop, or a responsive variant (`max-md:`, `md:`), which always wins. Turbopack's dev cache can serve an old `globals.css`. Delete `.next/dev` and restart `npm run dev`.
 
 ## How we build features
 
@@ -149,27 +132,12 @@ Designs arrive as images attached to the prompt. Pages match them in layout, spa
 3. **Plan.** Copy `prompts/TEMPLATE.md` to `prompts/NN-feature-name.md` and fill it in, including the Design section. Set its status to `review` and index it. The plan must be self contained, so a fresh session can build from this file plus the plan.
 4. **Stop for approval.** Write no app code until the user approves. Summarize in five lines and ask with three options, "Approve and build now", "Approve, I'll build in a fresh session" and "Change something".
 5. **Build** step by step ("build plan NN" starts here). Tick and commit each step as its check passes. If a step needs something the plan didn't approve, stop and ask.
-6. **Verify** with evidence. Run every check in the plan's Verification section and show the output.
+6. **Verify** with evidence. Run every check in the plan's Verification section and show the output. Always: `npm run lint`, `npm run typecheck` and `npm run build` pass. Schema changes have a committed migration and `npx prisma migration status` is clean. Data pages handle loading, empty and error states, and match the design at 1440 px and 390 px. Every new entry point checks session, input and ownership, and every paid path refunds on failure.
 7. **Close out.** Write `## Result` and `## What we learned`, set the status to `done`, and update the index. Propose edits to this file, with one line and its reason for each lasting choice the plan made. Rewrite or delete stale lines, and keep it under 170 lines. Ask before saving.
 
 ## Reporting
 
-End every code change with these headings, and leave out the empty ones.
-
-- **Done.** The outcome, then each file changed and how.
-- **Verified.** Each check with ✅ or ❌ and its evidence. Never ✅ without running it.
-- **Design.** The principle applied and the invariants touched.
-- **Spent.** Real generations and Cloudinary credits used.
-- **You need to.** Actions only the user can take.
-- **Test it yourself.** Numbered steps, ending with a line that starts with `Expected`.
-- **Notes.** Defaults, trade offs and follow ups.
-
-## Checks
-
-- `npm run lint`, `npm run typecheck` and `npm run build` pass.
-- Schema changes come with a committed migration, and `npx prisma migration status` is clean.
-- Data pages handle loading, empty and error states, and the UI matches its design at 1440 px and 390 px.
-- Every new entry point checks session, input and ownership, and every paid path refunds on failure.
+End every code change with these headings, in this order, and leave out the empty ones. **Done** (the outcome, then each file changed and how). **Verified** (each check with ✅ or ❌ and its evidence, and never ✅ without running it). **Design** (the principle applied and the invariants touched). **Spent** (real generations and Cloudinary credits used). **You need to** (actions only the user can take). **Test it yourself** (numbered steps, ending with a line that starts with `Expected`). **Notes** (defaults, trade offs and follow ups).
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 
