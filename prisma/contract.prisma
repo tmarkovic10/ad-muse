@@ -63,6 +63,8 @@ model Chat {
   selectedAsset   Asset?       @relation("ChatSelected", fields: [selectedAssetId, id], references: [id, chatId], onDelete: NoAction)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @default(now())
+  /// Set while its files are being deleted, before its rows go (prompts/12-profile.md).
+  deletedAt       DateTime?
   messages        Message[]
   assets          Asset[]      @relation("ChatAssets")
   generations     Generation[]
@@ -175,9 +177,12 @@ model UsageMonth {
   workspaceId String
   month       Date
   used        Int          @default(0)
+  /// The part of used whose jobs went with a deleted chat, so the audit still adds up.
+  deletedCost Int          @default(0)
   generations Generation[]
 
   @@id([workspaceId, month])
   @@check(expression: sql`month = date_trunc('month', month)::date`, name: "UsageMonth_first_day")
   @@check(expression: sql`used >= 0`, name: "UsageMonth_used_nonnegative")
+  @@check(expression: sql`"deletedCost" >= 0 AND "deletedCost" <= used`, name: "UsageMonth_deleted_cost_within_used")
 }

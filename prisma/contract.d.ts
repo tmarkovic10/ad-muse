@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'971bf7f2d8a5b32fbf695b734849424bd850289a71d77492c1aaf6f7f0cc867f'>;
+  StorageHashBase<'9fc0cf161ba96958f8ec2accd59ae0e57f922097dbf1b625b9254c2143ae136a'>;
 export type ExecutionHash =
   ExecutionHashBase<'ff546d76843be62e0953c8433874407729c5284555d434c6c293cd3049de867a'>;
 export type ProfileHash =
@@ -398,6 +398,7 @@ export namespace Models {
   };
   export type public_Chat = {
     createdAt: FieldOutputTypes['public']['Chat']['createdAt'];
+    deletedAt: FieldOutputTypes['public']['Chat']['deletedAt'];
     id: FieldOutputTypes['public']['Chat']['id'];
     selectedAssetId: FieldOutputTypes['public']['Chat']['selectedAssetId'];
     title: FieldOutputTypes['public']['Chat']['title'];
@@ -457,6 +458,7 @@ export namespace Models {
     readonly [RelationKeys]?: 'chat' | 'generations' | 'photoAsset' | 'sourceAsset' | 'user';
   };
   export type public_UsageMonth = {
+    deletedCost: FieldOutputTypes['public']['UsageMonth']['deletedCost'];
     month: FieldOutputTypes['public']['UsageMonth']['month'];
     used: FieldOutputTypes['public']['UsageMonth']['used'];
     workspaceId: FieldOutputTypes['public']['UsageMonth']['workspaceId'];
@@ -684,6 +686,13 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/timestamptz-date@1';
                   readonly nullable: false;
                   readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly deletedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
                   readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
@@ -1159,6 +1168,16 @@ type ContractBase = Omit<
             };
             readonly UsageMonth: {
               columns: {
+                readonly deletedCost: {
+                  readonly dataType: 'pg/int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                  readonly many: false;
+                };
                 readonly month: {
                   readonly dataType: 'pg/date';
                   readonly codecId: 'pg/date-string@1';
@@ -1423,6 +1442,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly deletedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly id: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/uuid@1' };
@@ -1513,6 +1540,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly createdAt: { readonly column: 'createdAt' };
+                readonly deletedAt: { readonly column: 'deletedAt' };
                 readonly id: { readonly column: 'id' };
                 readonly selectedAssetId: { readonly column: 'selectedAssetId' };
                 readonly title: { readonly column: 'title' };
@@ -1823,6 +1851,10 @@ type ContractBase = Omit<
           };
           readonly UsageMonth: {
             readonly fields: {
+              readonly deletedCost: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
               readonly month: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/date-string@1' };
@@ -1853,6 +1885,7 @@ type ContractBase = Omit<
               readonly table: 'UsageMonth';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly deletedCost: { readonly column: 'deletedCost' };
                 readonly month: { readonly column: 'month' };
                 readonly used: { readonly column: 'used' };
                 readonly workspaceId: { readonly column: 'workspaceId' };

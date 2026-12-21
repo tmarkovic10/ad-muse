@@ -383,6 +383,16 @@
                   }
                 }
               },
+              "deletedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -520,6 +530,9 @@
               "fields": {
                 "createdAt": {
                   "column": "createdAt"
+                },
+                "deletedAt": {
+                  "column": "deletedAt"
                 },
                 "id": {
                   "column": "id"
@@ -1067,6 +1080,13 @@
           },
           "UsageMonth": {
             "fields": {
+              "deletedCost": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "month": {
                 "nullable": false,
                 "type": {
@@ -1110,6 +1130,9 @@
             },
             "storage": {
               "fields": {
+                "deletedCost": {
+                  "column": "deletedCost"
+                },
                 "month": {
                   "column": "month"
                 },
@@ -1536,6 +1559,14 @@
                     "kind": "function"
                   },
                   "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "deletedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
                   "typeParams": {
                     "precision": 3
                   }
@@ -2276,6 +2307,11 @@
             "UsageMonth": {
               "checks": [
                 {
+                  "expression": "\"deletedCost\" >= 0 AND \"deletedCost\" <= used",
+                  "name": "UsageMonth_deleted_cost_within_used_18f5a576",
+                  "prefix": "UsageMonth_deleted_cost_within_used"
+                },
+                {
                   "expression": "month = date_trunc('month', month)::date",
                   "name": "UsageMonth_first_day_2d8231ea",
                   "prefix": "UsageMonth_first_day"
@@ -2287,6 +2323,15 @@
                 }
               ],
               "columns": {
+                "deletedCost": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nullable": false
+                },
                 "month": {
                   "codecId": "pg/date-string@1",
                   "dataType": "pg/date",
@@ -2398,7 +2443,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "971bf7f2d8a5b32fbf695b734849424bd850289a71d77492c1aaf6f7f0cc867f"
+    "storageHash": "9fc0cf161ba96958f8ec2accd59ae0e57f922097dbf1b625b9254c2143ae136a"
   },
   "execution": {
     "executionHash": "ff546d76843be62e0953c8433874407729c5284555d434c6c293cd3049de867a",

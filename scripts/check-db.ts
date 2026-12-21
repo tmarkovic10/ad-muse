@@ -216,7 +216,11 @@ async function main() {
       await refused(tx, "a usage month that isn't the first day", "23514", "UsageMonth_first_day", (c) =>
         c.orm.public.UsageMonth.create({ workspaceId: b, month: "2026-12-15", used: 0 }),
       );
-      await refused(tx, "a negative usage count", "23514", "UsageMonth_used_nonnegative", (c) =>
+      await refused(tx, "a deleted cost above what was used", "23514", "UsageMonth_deleted_cost_within_used", (c) =>
+        c.orm.public.UsageMonth.create({ workspaceId: b, month: MONTH, used: 1, deletedCost: 2 }));
+      await refused(tx, "a negative deleted cost", "23514", "UsageMonth_deleted_cost_within_used", (c) =>
+        c.orm.public.UsageMonth.create({ workspaceId: b, month: MONTH, used: 1, deletedCost: -1 }));
+      await refused(tx, "a negative usage count", "23514", "UsageMonth_", (c) =>
         c.orm.public.UsageMonth.where({ workspaceId: a, month: MONTH }).updateFirst({ used: -1 }),
       );
 

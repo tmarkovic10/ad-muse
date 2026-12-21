@@ -1,0 +1,179 @@
+[
+  {
+    "id": "column.public.Chat.deletedAt",
+    "label": "Add column \"deletedAt\" to \"Chat\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deletedAt",
+        "table": "Chat"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deletedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "deletedAt"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"deletedAt\" on \"Chat\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deletedAt\"",
+        "sql": "ALTER TABLE \"public\".\"Chat\" ADD COLUMN \"deletedAt\" timestamptz(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deletedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "deletedAt"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"deletedAt\" on \"Chat\""
+        }
+      },
+      {
+        "description": "verify column \"deletedAt\" has type \"timestamp(3) with time zone\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "Chat",
+          "deletedAt",
+          "timestamp(3) with time zone"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.UsageMonth.deletedCost",
+    "label": "Add column \"deletedCost\" to \"UsageMonth\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "deletedCost",
+        "table": "UsageMonth"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"deletedCost\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UsageMonth",
+          "deletedCost"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"deletedCost\" on \"UsageMonth\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"deletedCost\"",
+        "sql": "ALTER TABLE \"public\".\"UsageMonth\" ADD COLUMN \"deletedCost\" int4 DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"deletedCost\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "UsageMonth",
+          "deletedCost"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"deletedCost\" on \"UsageMonth\""
+        }
+      },
+      {
+        "description": "verify column \"deletedCost\" has type \"integer\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "UsageMonth",
+          "deletedCost",
+          "integer"
+        ]
+      },
+      {
+        "description": "verify column \"deletedCost\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "UsageMonth",
+          "deletedCost",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "checkConstraint.UsageMonth.UsageMonth_deleted_cost_within_used_18f5a576",
+    "label": "Add check constraint \"UsageMonth_deleted_cost_within_used_18f5a576\" on \"UsageMonth\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "checkConstraint",
+        "name": "UsageMonth_deleted_cost_within_used_18f5a576",
+        "table": "UsageMonth"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"UsageMonth_deleted_cost_within_used_18f5a576\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "UsageMonth_deleted_cost_within_used_18f5a576",
+          "public",
+          "\"public\".\"UsageMonth\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"UsageMonth_deleted_cost_within_used_18f5a576\" on \"UsageMonth\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add check constraint \"UsageMonth_deleted_cost_within_used_18f5a576\"",
+        "sql": "ALTER TABLE \"public\".\"UsageMonth\" ADD CONSTRAINT \"UsageMonth_deleted_cost_within_used_18f5a576\" CHECK (\"deletedCost\" >= 0 AND \"deletedCost\" <= used)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify check constraint \"UsageMonth_deleted_cost_within_used_18f5a576\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4)) AS \"result\"",
+        "params": [
+          "UsageMonth_deleted_cost_within_used_18f5a576",
+          "public",
+          "\"public\".\"UsageMonth\"",
+          "c"
+        ]
+      }
+    ]
+  }
+]
