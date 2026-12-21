@@ -7,27 +7,29 @@ import { db } from "@/prisma/db";
 import { PLANS } from "@/lib/plans";
 import type { ConfirmedPhoto } from "@/lib/cloudinary/uploads";
 import type { ImageSize } from "@/lib/cloudinary/urls";
+import {
+  AccountDeleted,
+  currentAttempts,
+  currentMonth,
+  isUniqueViolation,
+  queueAds,
+  requireLiveUser,
+} from "@/lib/jobs/transitions";
 import { imageUrl } from "./images";
 import type {
+  Ad,
   Asset,
   Chat,
   ChatSummary,
-  CreateChatInput,
-  CreateChatResult,
   Generation,
   GenerationStatus,
   Message,
-  StartGenerationInput,
-  StartGenerationResult,
+  SendInput,
+  SendResult,
   Usage,
 } from "./types";
 
-const ChatId = z.uuid();
-
-/** The first day of this UTC calendar month, as Postgres's date ("2026-12-01"). */
-function currentMonth(now = new Date()) {
-  return `${now.toISOString().slice(0, 7)}-01`;
-}
+const RowId = z.uuid();
 
 type AssetRow = { id: string; publicId: string; width: number; height: number };
 
@@ -44,21 +46,24 @@ function overallStatus(statuses: GenerationStatus[]): GenerationStatus {
 }
 
 /** The assistant's line, derived from its jobs (docs/data-model.md §1: never stored). */
-function replyText(status: GenerationStatus, count: number): string {
+function replyText(status: GenerationStatus, ads: Ad[]): string {
+  const many = ads.length > 1;
+  const done = ads.filter((ad) => ad.status === "succeeded").length;
   switch (status) {
     case "queued":
       return "You're in line. I'll start in a moment.";
     case "running":
-      return count === 1 ? "On it. Making your ad now." : `On it. Making ${count} versions now.`;
+      return many ? `On it. Making ${ads.length} ads now.` : "On it. Making your ad now.";
     case "succeeded":
-      return count === 1 ? "Here is an ad concept." : `Here are ${count} ad concepts.`;
+      if (done === ads.length) return many ? `Here are ${done} ad concepts.` : "Here is an ad concept.";
+      return `${done === 1 ? "Here is 1 ad" : `Here are ${done} ads`}. ${ads.length - done === 1 ? "The other one" : "The others"} didn't work.`;
     case "failed":
-      return "That didn't work. Your credits were refunded.";
+      return "That didn't work.";
   }
 }
 
-/** Shown until the provider plan gives every message its jobs (prompts/05-uploads.md). */
-const SAVED_REPLY = "Your photo and prompt are saved. Making ads isn't connected yet.";
+/** For messages saved before ads could be made (prompts/05-uploads.md). */
+const SAVED_REPLY = "Your photo and prompt are saved. Send a prompt to make ads.";
 
 /** The user's chats, most recently active first. The thumbnail is the chat's first upload. */
 export async function listChats(userId: string): Promise<ChatSummary[]> {
@@ -84,7 +89,7 @@ export async function listChats(userId: string): Promise<ChatSummary[]> {
 
 /** One chat with its messages, or null when the id is malformed, unknown or another user's. */
 export async function getChat(userId: string, chatId: string): Promise<Chat | null> {
-  if (!ChatId.safeParse(chatId).success) return null;
+  if (!RowId.safeParse(chatId).success) return null;
 
   const chat = await db.orm.public.Chat.where({ id: chatId, userId })
     .include("assets", (assets) =>
@@ -98,7 +103,7 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
         .include("photoAsset")
         .orderBy([(m) => m.createdAt.asc(), (m) => m.id.asc()])
         .include("generations", (generations) =>
-          generations.orderBy([(g) => g.createdAt.asc(), (g) => g.id.asc()]).include("result"),
+          generations.include("result"),
         ),
     )
     .first();
@@ -132,19 +137,20 @@ export async function getChat(userId: string, chatId: string): Promise<Chat | nu
       continue;
     }
 
-    const status = overallStatus(message.generations.map((g) => g.status));
-    const assets = message.generations.flatMap((g) => (g.result ? [g.result] : []));
-    const generation: Generation = {
-      id: message.id,
-      status,
-      variations: message.generations.length,
-      assets: assets.map((asset) => toAsset(asset, `Ad ${++adNumber} for ${chat.title}`, "full")),
-      refunded: status === "failed",
-    };
+    const ads = currentAttempts(message.generations).map(
+      (job): Ad => ({
+        id: job.id,
+        status: job.status,
+        asset: job.result ? toAsset(job.result, `Ad ${++adNumber} for ${chat.title}`, "full") : null,
+        error: job.error,
+      }),
+    );
+    const status = overallStatus(ads.map((ad) => ad.status));
+    const generation: Generation = { id: message.id, status, ads };
     view.push({
       id: `${message.id}-reply`,
       role: "assistant",
-      text: replyText(status, message.generations.length),
+      text: replyText(status, ads),
       createdAt: message.createdAt,
       photo: null,
       generation,
@@ -179,60 +185,76 @@ export function titleFromPrompt(prompt: string): string {
   return `${lastSpace > 0 ? cut.slice(0, lastSpace) : cut}…`;
 }
 
-const UNIQUE_VIOLATION = "23505";
-
-function isUniqueViolation(error: unknown) {
-  return (error as { sqlState?: string } | null)?.sqlState === UNIQUE_VIOLATION;
-}
-
-class AccountDeleted extends Error {}
-
-/**
- * Saves a new chat with its photo and first prompt, all or nothing. Pass only a photo that
- * confirmUpload returned for this same user. A repeat of the same key returns the chat it made.
- */
-export async function createChatWithPhoto(
+/** Runs a send's transaction. A repeat of the same key returns the chat it was saved in. */
+async function saveOnce(
   userId: string,
-  photo: ConfirmedPhoto,
-  input: CreateChatInput,
-): Promise<CreateChatResult> {
+  idempotencyKey: string,
+  save: Parameters<typeof db.transaction<SendResult>>[0],
+): Promise<SendResult> {
   try {
-    const chatId = await db.transaction(async (tx) => {
-      await tx.orm.public.User.upsert({ create: { id: userId }, update: {} });
-      const user = await tx.orm.public.User.where({ id: userId }).select("deletedAt").first();
-      if (!user || user.deletedAt) throw new AccountDeleted();
-
-      const chat = await tx.orm.public.Chat.create({ userId, title: titleFromPrompt(input.prompt) });
-      const asset = await tx.orm.public.Asset.create({ chatId: chat.id, userId, kind: "upload", ...photo });
-      await tx.orm.public.Message.create({
-        chatId: chat.id,
-        userId,
-        action: "generate",
-        text: input.prompt,
-        photoAssetId: asset.id,
-        idempotencyKey: input.idempotencyKey,
-      });
-      return chat.id;
-    });
-    return { ok: true, chatId };
+    return await db.transaction(save);
   } catch (error) {
     if (error instanceof AccountDeleted) return { ok: false, error: "account_deleted" };
     if (!isUniqueViolation(error)) throw error;
     // A double click trips the photo's unique id before the message's key, so any
     // unique violation looks for this user's message first.
-    const sent = await db.orm.public.Message.where({ userId, idempotencyKey: input.idempotencyKey })
-      .select("chatId")
-      .first();
-    return sent ? { ok: true, chatId: sent.chatId } : { ok: false, error: "photo_used" };
+    const sent = await db.orm.public.Message.where({ userId, idempotencyKey }).select("chatId").first();
+    return sent ? { ok: true, chatId: sent.chatId, jobIds: [] } : { ok: false, error: "photo_used" };
   }
 }
 
-/** Sends a follow-up in a chat. Nothing is connected yet, so it always says so and changes nothing. */
-export async function startGeneration(userId: string, input: StartGenerationInput): Promise<StartGenerationResult> {
-  const valid = ChatId.safeParse(input.chatId).success;
-  const chat = valid ? await db.orm.public.Chat.where({ id: input.chatId, userId }).select("id").first() : null;
-  if (!chat) return { ok: false, error: "not_found" };
-  const usage = await getUsage(userId);
-  if (input.variations > usage.maxVariations) return { ok: false, error: "over_plan" };
-  return { ok: false, error: "not_connected" };
+/**
+ * Saves a new chat with its photo, first prompt and waiting ads, all or nothing. Pass only a
+ * photo that confirmUpload returned for this same user.
+ */
+export async function createChatWithPhoto(userId: string, photo: ConfirmedPhoto, input: SendInput): Promise<SendResult> {
+  return saveOnce(userId, input.idempotencyKey, async (tx) => {
+    await requireLiveUser(tx, userId);
+    const chat = await tx.orm.public.Chat.create({ userId, title: titleFromPrompt(input.prompt) });
+    const asset = await tx.orm.public.Asset.create({ chatId: chat.id, userId, kind: "upload", ...photo });
+    const message = await tx.orm.public.Message.create({
+      chatId: chat.id,
+      userId,
+      action: "generate",
+      text: input.prompt,
+      photoAssetId: asset.id,
+      idempotencyKey: input.idempotencyKey,
+    });
+    const jobIds = await queueAds(tx, { ...message, text: input.prompt }, asset.id);
+    return { ok: true, chatId: chat.id, jobIds };
+  });
+}
+
+/** Saves a prompt in a chat with its waiting ads, made from the chat's product photo. */
+export async function sendInChat(userId: string, chatId: string, input: SendInput): Promise<SendResult> {
+  if (!RowId.safeParse(chatId).success) return { ok: false, error: "not_found" };
+  return saveOnce(userId, input.idempotencyKey, async (tx) => {
+    const photo = await tx.orm.public.Asset.where({ chatId, userId, kind: "upload" })
+      .select("id")
+      .orderBy([(a) => a.createdAt.asc(), (a) => a.id.asc()])
+      .first();
+    if (!photo) return { ok: false, error: "not_found" };
+    await requireLiveUser(tx, userId);
+    const message = await tx.orm.public.Message.create({
+      chatId,
+      userId,
+      action: "generate",
+      text: input.prompt,
+      idempotencyKey: input.idempotencyKey,
+    });
+    const jobIds = await queueAds(tx, { ...message, text: input.prompt }, photo.id);
+    // Nothing selected, so the preview shows the new ads and the first to finish is picked.
+    await tx.orm.public.Chat.where({ id: chatId, userId }).updateAll({ selectedAssetId: null, updatedAt: new Date() });
+    return { ok: true, chatId, jobIds };
+  });
+}
+
+/** The state of one message's ads, for the studio's poll. Null when unknown or another user's. */
+export async function getAdStates(userId: string, messageId: string) {
+  if (!RowId.safeParse(messageId).success) return null;
+  const message = await db.orm.public.Message.where({ id: messageId, userId })
+    .select("id")
+    .include("generations", (jobs) => jobs.select("id", "idempotencyKey", "status", "createdAt", "startedAt"))
+    .first();
+  return message ? currentAttempts(message.generations) : null;
 }

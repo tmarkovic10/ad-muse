@@ -12,15 +12,23 @@ export type Asset = {
   height: number;
 };
 
-export type Generation = {
+/** One ad a message asked for, in its own state. */
+export type Ad = {
+  /** Its newest job. A retry gives the ad a new id in the same place. */
   id: string;
   status: GenerationStatus;
-  /** How many images were asked for. Shown as that many tiles until they exist. */
-  variations: number;
-  /** The finished images, in order. Empty until the generation succeeds. */
-  assets: Asset[];
-  /** True when a failed generation gave its credits back. */
-  refunded: boolean;
+  /** The finished image, once status is succeeded. */
+  asset: Asset | null;
+  /** Why it failed, in words for the user. */
+  error: string | null;
+};
+
+export type Generation = {
+  /** The id of the message that asked for the ads. */
+  id: string;
+  /** All its ads together. */
+  status: GenerationStatus;
+  ads: Ad[];
 };
 
 export type Message = {
@@ -60,24 +68,13 @@ export type Usage = {
   maxVariations: number;
 };
 
-export type StartGenerationInput = {
-  chatId: string;
+export type SendInput = {
   prompt: string;
-  mode: "generate" | "edit";
-  /** How many concepts to make. */
-  variations: number;
-};
-
-export type StartGenerationResult =
-  | { ok: true; chatId: string }
-  | { ok: false; error: "not_connected" | "not_found" | "over_plan" };
-
-export type CreateChatInput = {
-  prompt: string;
-  /** One per draft, made by the browser. A repeat returns the chat it already made. */
+  /** One per draft, made by the browser. A repeat returns what it already saved. */
   idempotencyKey: string;
 };
 
-export type CreateChatResult =
-  | { ok: true; chatId: string }
-  | { ok: false; error: "photo_used" | "account_deleted" };
+/** jobIds are the ads to start now. Empty when this was a repeat. */
+export type SendResult =
+  | { ok: true; chatId: string; jobIds: string[] }
+  | { ok: false; error: "photo_used" | "account_deleted" | "not_found" };
