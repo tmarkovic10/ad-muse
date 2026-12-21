@@ -39,11 +39,6 @@ type PreviewPanelProps = {
 
 const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4.5" } as const;
 
-/** How many tiles a generation shows: its images once done, otherwise one per variation asked for. */
-function thumbCount(generation: Generation) {
-  return generation.status === "succeeded" ? generation.assets.length : generation.variations;
-}
-
 /** The selected ad large, its siblings, and Edit, Resize and Download. */
 export function PreviewPanel({
   generation,
@@ -56,8 +51,7 @@ export function PreviewPanel({
   onEdit,
   className,
 }: PreviewPanelProps) {
-  const done = generation?.status === "succeeded";
-  const ready = done && selected !== null;
+  const ready = selected !== null;
 
   if (!generation) {
     return (
@@ -90,23 +84,20 @@ export function PreviewPanel({
         {generation.status !== "failed" ? (
           <ul
             aria-label="Variations"
-            className={cx("grid gap-3 xl:pr-5", thumbCount(generation) > 3 ? "grid-cols-4" : "grid-cols-3")}
+            className={cx("grid gap-3 xl:pr-5", generation.ads.length > 3 ? "grid-cols-4" : "grid-cols-3")}
           >
-            {Array.from({ length: thumbCount(generation) }, (_, i) => {
-              const asset = done ? generation.assets[i] : undefined;
-              return (
-                <li key={asset?.id ?? i} className="min-w-0">
-                  <AdTile
-                    status={generation.status}
-                    asset={asset}
-                    selected={asset?.id === selected?.id}
-                    onSelect={asset && onSelect ? () => onSelect(asset.id) : undefined}
-                    className="aspect-[6/5] w-full"
-                    sizes="(min-width: 1024px) 140px, 30vw"
-                  />
-                </li>
-              );
-            })}
+            {generation.ads.map(({ status, asset }, i) => (
+              <li key={i} className="min-w-0">
+                <AdTile
+                  status={status}
+                  asset={asset ?? undefined}
+                  selected={asset !== null && asset.id === selected?.id}
+                  onSelect={asset && onSelect ? () => onSelect(asset.id) : undefined}
+                  className="aspect-[6/5] w-full"
+                  sizes="(min-width: 1024px) 140px, 30vw"
+                />
+              </li>
+            ))}
           </ul>
         ) : null}
 

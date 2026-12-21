@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useImperativeHandle, type Ref } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useActionState, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Crop, Pencil, Plus, Send, Sparkles } from "lucide-react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { initialPromptState, type PromptAction } from "./form-state";
+import { initialPromptState, PROMPT_LIMIT, type PromptAction, type PromptFormState } from "./form-state";
 
 export type ComposerHandle = { focus: () => void };
 
@@ -23,7 +24,27 @@ const icon = { "aria-hidden": true, strokeWidth: 1.75, className: "size-4" } as 
 
 /** The prompt box under a chat and its action pills. */
 export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: ComposerProps) {
-  const [state, formAction, pending] = useActionState(action, initialPromptState);
+  const [prompt, setPrompt] = useState("");
+  // One key per draft, so sending the same draft twice saves it once. Changing the text makes a new draft.
+  const draftKey = useRef<string | null>(null);
+
+  async function send(previous: PromptFormState, formData: FormData): Promise<PromptFormState> {
+    draftKey.current ??= crypto.randomUUID();
+    formData.set("idempotencyKey", draftKey.current);
+    try {
+      const result = await action(previous, formData);
+      if (result.status === "sent") {
+        draftKey.current = null;
+        setPrompt("");
+      }
+      return result;
+    } catch (error) {
+      unstable_rethrow(error);
+      return { status: "error", message: "That didn't send. Try again." };
+    }
+  }
+
+  const [state, formAction, pending] = useActionState(send, initialPromptState);
   const inputRef = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }), []);
   const promptError = state.status === "error" && state.field === "prompt" ? state.message : undefined;
@@ -36,7 +57,13 @@ export function Composer({ chatId, action, mode, onModeChange, onResize, ref }: 
         ref={inputRef}
         name="prompt"
         label={mode === "edit" ? "Describe your edit" : "Describe your next ad"}
-        placeholder={mode === "edit" ? "Describe your edit…" : "Describe your next edit…"}
+        placeholder={mode === "edit" ? "Describe your edit…" : "Describe your next ad…"}
+        value={prompt}
+        onChange={(event) => {
+          setPrompt(event.target.value);
+          draftKey.current = null;
+        }}
+        maxLength={PROMPT_LIMIT}
         autoComplete="off"
         shape="pill"
         error={promptError}

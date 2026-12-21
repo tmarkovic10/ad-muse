@@ -1,22 +1,23 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { Chat, Generation } from "@/lib/data/types";
-import { Button } from "@/components/ui/button";
 import { ImageTile } from "@/components/ui/image-tile";
 import { Pill } from "@/components/ui/pill";
 import { Composer, type ComposerHandle } from "./composer";
 import { formatClock } from "./format";
-import { initialPromptState, type AspectRatio, type PromptAction } from "./form-state";
+import type { AspectRatio, PromptAction } from "./form-state";
 import { MessageBubble } from "./message-bubble";
 import { PreviewPanel } from "./preview-panel";
 import { StudioPanel } from "./studio-panel";
+import { useLiveAds } from "./use-live-ads";
 import { VariationGrid } from "./variation-grid";
 
 type StudioChatProps = {
   chat: Chat;
   action: PromptAction;
+  /** Makes one failed ad again. */
+  retry: PromptAction;
   /** Called when the user picks a variation. The database version saves it here. */
   onSelectAsset?: (assetId: string) => void;
 };
@@ -26,9 +27,15 @@ function latestGeneration(chat: Chat): Generation | null {
 }
 
 /** A chat: the conversation with its variations, and the preview. */
-export function StudioChat({ chat, action, onSelectAsset }: StudioChatProps) {
+export function StudioChat({ chat, action, retry, onSelectAsset }: StudioChatProps) {
   const latest = latestGeneration(chat);
-  const [selectedId, setSelectedId] = useState(chat.selectedAssetId ?? latest?.assets[0]?.id ?? null);
+  const generations = chat.messages.flatMap((m) => (m.generation ? [m.generation] : []));
+  useLiveAds(generations);
+
+  // The user's pick lasts until the next prompt. Otherwise the server's choice shows, so a new ad appears by itself.
+  const [pick, setPick] = useState<{ assetId: string; during: string | undefined } | null>(null);
+  const picked = pick && pick.during === latest?.id ? pick.assetId : null;
+  const selectedId = picked ?? chat.selectedAssetId;
   const [ratio, setRatio] = useState<AspectRatio>("4:5");
   const [resizeOpen, setResizeOpen] = useState(false);
   const [mode, setMode] = useState<"generate" | "edit">("generate");
@@ -36,18 +43,18 @@ export function StudioChat({ chat, action, onSelectAsset }: StudioChatProps) {
   const scroller = useRef<HTMLOListElement>(null);
 
   // The preview shows the generation that holds the selected ad, or the latest one.
-  const holder = chat.messages.find((m) => m.generation?.assets.some((a) => a.id === selectedId))?.generation ?? null;
+  const holder = generations.find((g) => g.ads.some((ad) => ad.asset && ad.asset.id === selectedId)) ?? null;
   const previewGeneration = holder ?? latest;
-  const selected = holder?.assets.find((a) => a.id === selectedId) ?? null;
+  const selected = holder?.ads.find((ad) => ad.asset?.id === selectedId)?.asset ?? null;
 
-  // Open at the newest message.
+  // Open at the newest message, and follow new ones.
   useEffect(() => {
     const list = scroller.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [chat.id]);
+  }, [chat.id, chat.messages.length]);
 
   function select(assetId: string) {
-    setSelectedId(assetId);
+    setPick({ assetId, during: latest?.id });
     onSelectAsset?.(assetId);
   }
 
@@ -70,26 +77,26 @@ export function StudioChat({ chat, action, onSelectAsset }: StudioChatProps) {
           <Pill variant="credits">AI product ad generator</Pill>
         </div>
         <h1 className="sr-only">{chat.title}</h1>
+        <p aria-live="polite" className="sr-only">
+          {chat.messages.findLast((m) => m.generation)?.text}
+        </p>
 
         <ol ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 py-5 lg:overflow-y-auto lg:pr-2">
-          {chat.messages.map((message, index) => {
+          {chat.messages.map((message) => {
             const generation = message.generation;
-            const prompt = chat.messages.slice(0, index).findLast((m) => m.role === "user")?.text ?? "";
             return (
               <MessageBubble key={message.id} role={message.role} text={message.text} time={formatClock(message.createdAt)}>
                 {message.photo ? (
                   <ImageTile src={message.photo.url} alt={message.photo.alt} sizes="160px" className="size-40" />
                 ) : null}
                 {generation ? (
-                  <div className="flex flex-col gap-3">
-                    <VariationGrid
-                      generation={generation}
-                      selectedAssetId={selected?.id}
-                      onSelect={select}
-                      className="max-w-md"
-                    />
-                    {generation.status === "failed" ? <RetryButton chatId={chat.id} prompt={prompt} action={action} /> : null}
-                  </div>
+                  <VariationGrid
+                    generation={generation}
+                    selectedAssetId={selected?.id}
+                    onSelect={select}
+                    retry={retry}
+                    className="max-w-md"
+                  />
                 ) : null}
               </MessageBubble>
             );
@@ -120,32 +127,5 @@ export function StudioChat({ chat, action, onSelectAsset }: StudioChatProps) {
         className="max-md:order-first"
       />
     </div>
-  );
-}
-
-/** Sends a failed generation's prompt again. */
-function RetryButton({ chatId, prompt, action }: { chatId: string; prompt: string; action: PromptAction }) {
-  const [state, formAction, pending] = useActionState(action, initialPromptState);
-  return (
-    <form action={formAction} className="flex flex-wrap items-center gap-3">
-      <input type="hidden" name="chatId" value={chatId} />
-      <input type="hidden" name="prompt" value={prompt} />
-      <Button
-        type="submit"
-        name="mode"
-        value="generate"
-        variant="secondary"
-        size="sm"
-        loading={pending}
-        icon={<RotateCcw aria-hidden strokeWidth={1.75} className="size-4" />}
-      >
-        Retry
-      </Button>
-      {state.status === "error" ? (
-        <p role="alert" className="text-sm text-danger">
-          {state.message}
-        </p>
-      ) : null}
-    </form>
   );
 }

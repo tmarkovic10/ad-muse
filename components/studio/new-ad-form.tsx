@@ -62,7 +62,7 @@ export function NewAdForm({ action, createUpload, maxConcepts }: NewAdFormProps)
     photo.status === "uploading"
       ? "Uploading your photo…"
       : photo.status === "done"
-        ? "Making ads isn't connected yet. This saves your chat."
+        ? "Makes 2 ads. About 30 seconds."
         : "Add a photo to start.";
   const range = maxConcepts > MIN_CONCEPTS ? `${MIN_CONCEPTS} to ${maxConcepts}` : `${MIN_CONCEPTS}`;
 
@@ -158,7 +158,6 @@ export function NewAdForm({ action, createUpload, maxConcepts }: NewAdFormProps)
                 onValueChange={setConcepts}
                 className="[&_button]:min-w-12"
               />
-              <input type="hidden" name="variations" value={concepts} />
               {photo.draft ? (
                 <>
                   <input type="hidden" name="uploadId" value={photo.draft.uploadId} />

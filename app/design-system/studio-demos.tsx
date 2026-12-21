@@ -2,8 +2,10 @@ import type { ReactNode } from "react";
 import { Panel } from "@/components/ui/panel";
 import { AdTile } from "@/components/studio/ad-tile";
 import { ChatListItem } from "@/components/studio/chat-list-item";
+import type { PromptFormState } from "@/components/studio/form-state";
 import { ChatSidebar } from "@/components/studio/chat-sidebar";
 import { MessageBubble } from "@/components/studio/message-bubble";
+import { VariationGrid } from "@/components/studio/variation-grid";
 import type { Asset } from "@/lib/data/types";
 import { placeholders } from "./placeholders";
 
@@ -40,6 +42,12 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+/** Does nothing, so Retry can show here. */
+async function idle(): Promise<PromptFormState> {
+  "use server";
+  return { status: "idle" };
+}
+
 /** The studio's pieces in every state, for checking them at rest. */
 export function StudioDemos() {
   const now = new Date("2026-12-20T12:00:00Z");
@@ -62,6 +70,22 @@ export function StudioDemos() {
             <AdTile status={status} asset={perfume} size="large" sizes="200px" className="aspect-[4/5] w-48" />
           </Cell>
         ))}
+      </Row>
+
+      <Row name="Ads, mixed">
+        <VariationGrid
+          className="w-full max-w-md"
+          selectedAssetId={perfume.id}
+          retry={idle}
+          generation={{
+            id: "demo-mixed",
+            status: "succeeded",
+            ads: [
+              { id: "demo-ad-1", status: "succeeded", asset: perfume, error: null },
+              { id: "demo-ad-2", status: "failed", asset: null, error: "This one took too long. Try again." },
+            ],
+          }}
+        />
       </Row>
 
       <Row name="Chat row">

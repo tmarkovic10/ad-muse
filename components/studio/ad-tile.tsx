@@ -21,7 +21,7 @@ type AdTileProps = {
 const pending = {
   queued: { icon: Clock, title: "Waiting", detail: "In line", look: "border-[1.5px] border-dashed border-line bg-sand" },
   running: { icon: Sparkles, title: "Generating", detail: "About 30 s", look: "bg-mint" },
-  failed: { icon: TriangleAlert, title: "Failed", detail: "Credits refunded", look: "border border-line bg-cream" },
+  failed: { icon: TriangleAlert, title: "Failed", detail: "No image made", look: "border border-line bg-cream" },
 } as const;
 
 /** One ad in one of its four states: waiting, generating, done or failed. */

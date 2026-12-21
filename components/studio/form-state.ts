@@ -3,6 +3,8 @@
 
 export type PromptFormState =
   | { status: "idle" }
+  /** Saved in the chat that is already open. */
+  | { status: "sent" }
   | { status: "error"; message: string; field?: "prompt" };
 
 export type PromptAction = (state: PromptFormState, formData: FormData) => Promise<PromptFormState>;
