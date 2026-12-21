@@ -6,6 +6,7 @@ import type { CreateUploadAction } from "./form-state";
 const UPLOAD_TIMEOUT_MS = 60_000;
 
 const FAILED = "That photo didn't upload. Try again.";
+const WRONG_FILE = "That file isn't a JPG, PNG or WebP. Pick another one.";
 const TOO_MANY_PIXELS = "That photo has too many pixels. Pick one under 25 megapixels.";
 
 type PhotoUpload =
@@ -17,7 +18,10 @@ type PhotoUpload =
 
 async function refusal(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-  return /megapixel|pixels/i.test(body?.error?.message ?? "") ? TOO_MANY_PIXELS : FAILED;
+  const reason = body?.error?.message ?? "";
+  if (/megapixel|pixels/i.test(reason)) return TOO_MANY_PIXELS;
+  if (/file format|invalid image/i.test(reason)) return WRONG_FILE;
+  return FAILED;
 }
 
 /** Uploads a photo from the browser straight to Cloudinary, at an address the server picked and signed. */

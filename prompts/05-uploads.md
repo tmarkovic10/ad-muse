@@ -1,6 +1,6 @@
 # 05 · Product photo upload (Cloudinary)
 
-Status: approved
+Status: done
 
 **Request:** Connect Cloudinary using the Cloudinary skills and make the product photo upload work. Upload straight from the browser to a private place in the user's folder that our server picks and assigns. And when they press generate, check with Cloudinary that the file really is this user's image before saving the chat with it. Show photos only through signed URL's, and add a script that proves unsigned and other users' requests are refused.
 
@@ -76,13 +76,13 @@ No generations. Storage and bandwidth stay far under the 25 free credits. `check
 
 ## Steps
 
-- [ ] 1. Install `cloudinary@2.12.0`, name the three variables in `.env.example`, add `lib/cloudinary/config.ts` (server only, throws if a variable is missing) and `lib/cloudinary/timeout.ts`. (check: `npm ls cloudinary` and typecheck)
-- [ ] 2. `lib/cloudinary/uploads.ts` (`uploadPublicId`, `signUpload`, `confirmUpload`) and `lib/cloudinary/urls.ts` (`signedImageUrl(publicId, size)`). (check: the first half of `check:uploads` passes)
-- [ ] 3. `createChatWithPhoto()` in `lib/data/studio.ts`, and `lib/data/images.ts` signs every id that isn't `samples/…`. (check: the second half of `check:uploads` passes)
-- [ ] 4. `scripts/check-uploads.ts` and `npm run check:uploads`, complete. (check: every line ✅, except strict transformations until you turn it on)
-- [ ] 5. The `createUpload` action and the new-chat branch of `sendPrompt`. (check: typecheck; signed-out calls are redirected)
-- [ ] 6. `FileDrop` states, `NewAdForm` upload, the photo in `MessageBubble`, the reply for a message with no jobs, `unoptimized` for signed URLs, and the `/design-system` states. (check: a photo goes from pick to chat in the browser)
-- [ ] 7. Update `docs/data-model.md` §8 (path decided), then lint, typecheck and build.
+- [x] 1. Install `cloudinary@2.12.0`, name the three variables in `.env.example`, add `lib/cloudinary/config.ts` (server only, throws if a variable is missing) and `lib/cloudinary/timeout.ts`. (check: `npm ls cloudinary` and typecheck)
+- [x] 2. `lib/cloudinary/uploads.ts` (`uploadPublicId`, `signUpload`, `confirmUpload`) and `lib/cloudinary/urls.ts` (`signedImageUrl(publicId, size)`). (check: the first half of `check:uploads` passes)
+- [x] 3. `createChatWithPhoto()` in `lib/data/studio.ts`, and `lib/data/images.ts` signs every id that isn't `samples/…`. (check: the second half of `check:uploads` passes)
+- [x] 4. `scripts/check-uploads.ts` and `npm run check:uploads`, complete. (check: every line ✅, except strict transformations until you turn it on)
+- [x] 5. The `createUpload` action and the new-chat branch of `sendPrompt`. (check: typecheck; signed-out calls are redirected)
+- [x] 6. `FileDrop` states, `NewAdForm` upload, the photo in `MessageBubble`, the reply for a message with no jobs, `unoptimized` for signed URLs, and the `/design-system` states. (check: a photo goes from pick to chat in the browser)
+- [x] 7. Update `docs/data-model.md` §8 (path decided), then lint, typecheck and build.
 
 ## Files
 
@@ -122,4 +122,20 @@ No generations. Storage and bandwidth stay far under the 25 free credits. `check
 
 ## Result
 
+Built in steps 1 to 7. A photo goes from the browser to a private address in the user's folder, Generate checks it with Cloudinary, and the chat is saved and opened. What differed from the plan:
+
+- **Default signatures, not long ones.** The account answers 401 to `long_url_signature`.
+- **The idempotency key is made when the upload finishes**, not at the first press. It belongs to the photo, so a repeat press reuses it and a new photo gets a new one.
+- **`thumb` is 320 px**, not 160, so the 160 px photo in the chat is sharp on dense screens.
+- **A refused file type gets its own message** ("That file isn't a JPG, PNG or WebP."), found by sending a renamed GIF.
+- **Steps 1 and 2, and steps 3 to 6, share commits.** The data layer, action and form only typecheck together.
+
+`npm run check:uploads`: every check passes except one, "strict transformations are on". The setting is off in the account and only the user can change it. Private photos don't depend on it.
+
+Checked in Chrome: 11 MB file, renamed GIF, Remove while uploading, failed upload and "Try again", a forged `uploadId` (nothing saved), a double click (one chat), 1400 px and 390 px. Not checked: a photo over 25 megapixels, so its message is based on the documented limit, not a seen error.
+
+One-pass prompt: "Add private product photo uploads: the server signs one exact address `users/<userId>/uploads/<uuid>`, the browser sends back only the uuid, Generate confirms it through the Admin API before one transaction saves the chat, photos show through default-length signed URLs, and check:uploads proves each refusal next to a control that must succeed."
+
 ## What we learned
+
+Let the browser send a random id, never a path. The server builds the path from the session, so another user's file can't even be asked for. And a security test needs a control: on its first run every "refused" check passed while our own signed URLs were broken too, and only the checks that expected a 200 showed it.

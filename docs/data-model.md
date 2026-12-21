@@ -314,6 +314,6 @@ cascading delete removes everything. Assets are never deleted one by one.
 
 ## 8 · Open questions
 
-- **Orphaned uploads:** a photo uploaded but never sent has no Asset row. Proposal: uploads go to a per-user path, and the sweeper deletes ones older than 24 h that have no row. This also lets account deletion clear them by prefix. Decide the path in the upload plan.
+- **Orphaned uploads:** a photo uploaded but never sent has no Asset row. The path is decided and built (plan 05): `users/<userId>/uploads/<uploadId>`, private. Still open: the sweeper deletes ones older than 24 h that have no row.
 - **Teams (was "plan 19", not built):** a `Workspace` (personal = Clerk user id, team = Clerk organization id) would own every chat, message, asset, job and counter, with `userId` kept as the author, same-chat keys on `(chatId, workspaceId)`, `UsageMonth` keyed by workspace, and idempotency keys unique per workspace. Add it with an expand → backfill → contract migration when teams are planned.
 - **Webhook endpoint:** `proxy.ts` must allow it without a session, it must be verified by signature, and local testing needs Clerk CLI forwarding. It's the one route handler that can't start with `requireUserId()`, so `check:auth` needs an explicit, documented exception.
