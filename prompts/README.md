@@ -8,3 +8,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 02 | [Studio (sample data)](02-studio.md) | done |
 | 03 | [Sign in and sign up (Clerk)](03-auth.md) | done |
 | 04 | [Database (Prisma 8 and Postgres)](04-database.md) | done |
+| 05 | [Product photo upload (Cloudinary)](05-uploads.md) | approved |
