@@ -1,6 +1,6 @@
 # 12 · Profile page, delete chat and delete account
 
-Status: approved
+Status: done
 
 <!-- review → approved → done, or dropped. Only the user approves. -->
 
@@ -152,16 +152,16 @@ No generations for users or for testing. Deletes are Cloudinary Admin API calls,
 
 ## Steps
 
-- [ ] 1. Migration `deletion`: contract, `contract emit`, `migration plan`, read the SQL, `db migrate`. (check: `migration status` is clean, and `check:db` refuses a `deletedCost` below 0 or above `used`)
-- [ ] 2. `lockChat()`, the lock in `requireLiveUser()`, reads that skip marked chats, and `createUpload` refusing a marked user. (check: `check:jobs` still passes)
-- [ ] 3. `lib/cloudinary/delete.ts`: by ids and by prefix, both types, following `next_cursor`. (check: `check:uploads` deletes stand-ins twice, and a neighbour's file survives)
-- [ ] 4. `lib/data/delete-chat.ts` and its server action. (check: `check:delete -- chat`)
-- [ ] 5. `lib/account/clerk.ts` (person, subscription date, teams and roles) and `lib/account/delete.ts`. (check: `check:delete -- account`)
-- [ ] 6. `Button` danger, `ConfirmDialog`, the chat menu, and all of them on `/design-system`. (check: delete a chat in the browser, by keyboard too)
-- [ ] 7. `/profile`, its skeletons and `error.tsx`, the menu row, and the header shared with `/pricing`. (check: every row of the plan card table)
-- [ ] 8. Delete account panel and dialog, sign out, and the "not fully deleted" state. (check: a throwaway user in the browser)
-- [ ] 9. Screenshots at 1440 and 390 px, compare and fix. Then lint, typecheck, build and every check script.
-- [ ] 10. Close out: `docs/data-model.md` (§3, §4, §6, §7), AGENTS.md, the index, Result.
+- [x] 1. Migration `deletion`: contract, `contract emit`, `migration plan`, read the SQL, `db migrate`. (check: `migration status` is clean, and `check:db` refuses a `deletedCost` below 0 or above `used`)
+- [x] 2. `lockChat()`, the lock in `requireLiveUser()`, reads that skip marked chats, and `createUpload` refusing a marked user. (check: `check:jobs` still passes)
+- [x] 3. `lib/cloudinary/delete.ts`: by ids and by prefix, both types, following `next_cursor`. (check: `check:uploads` deletes stand-ins twice, and a neighbour's file survives)
+- [x] 4. `lib/data/delete-chat.ts` and its server action. (check: `check:delete -- chat`)
+- [x] 5. `lib/account/clerk.ts` (person, subscription date, teams and roles) and `lib/account/delete.ts`. (check: `check:delete -- account`)
+- [x] 6. `Button` danger, `ConfirmDialog`, the chat menu, and all of them on `/design-system`. (check: delete a chat in the browser, by keyboard too)
+- [x] 7. `/profile`, its skeletons and `error.tsx`, the menu row, and the header shared with `/pricing`. (check: every row of the plan card table)
+- [x] 8. Delete account panel and dialog, sign out, and the "not fully deleted" state. (check: a throwaway user in the browser)
+- [x] 9. Screenshots at 1440 and 390 px, compare and fix. Then lint, typecheck, build and every check script.
+- [x] 10. Close out: `docs/data-model.md` (§3, §4, §6, §7), AGENTS.md, the index, Result.
 
 ## Files
 
@@ -204,4 +204,29 @@ No generations for users or for testing. Deletes are Cloudinary Admin API calls,
 
 ## Result
 
+`/profile` shows the person from Clerk, the open account's plan, this month's use and its reset date, and opens Clerk's account and subscription windows. A chat can be deleted from the chat list. An account can be deleted from `/profile`, and a delete that stops part way is finished by pressing again.
+
+Browser checks with throwaway users and Clerk's test card:
+
+- **Pro, already cancelled:** stopped on purpose after `pro`. Clerk then listed only the free plan, and `/profile` said "Your account isn't fully deleted yet". Try again finished in about 7 s and landed on `/sign-up`, signed out.
+- **Team, renewing, with one admin and one member:** the member became admin, the plan showed as cancelled, and the leaver's team chat kept its 3 images.
+- **Pro, renewing, and last member of that paid team:** both were gone from Clerk, with every row and file.
+- **Wrong words:** the button stays off, and the server refuses them too.
+- **Plan card:** Free, Pro renewing and cancelled, Team as admin and as member, and an unpaid team as admin. The unpaid member's card was seen only on `/design-system`.
+- **Spent:** no generations and no real money.
+
+What differed from the plan:
+
+- **The chat read comes before the user lock.** With the lock first, a refused send created a `User` row. `check:jobs` caught it.
+- **The dialog says "If you pay for Pro"** while a team is open, because the session only knows the open account's plan.
+- **Esc on the delete dialog also closed the phone's chat drawer.** React passes a dialog's `close` event up to the dialog around it, so `ConfirmDialog` stops it.
+- **Clerk's checkout and subscription buttons throw** when the team they are for is closed while they are on screen. `/pricing` had this already. `usePayerIsOpen()` guards both.
+- **The error page flashed after a delete,** because the page was read once more for a user Clerk no longer had. `readProfile()` now answers null and the page shows its loading shapes.
+
+Not tested: a photo or an ad that lands after the purge (the sweeper's job), and more than 100 images in one delete.
+
+One-pass prompt: "Build `/profile` from the design with Clerk's data. Delete chats and accounts as mark, purge, forget: set `deletedAt` in a transaction that refuses live jobs, delete files, then rows, then the Clerk user. Lock user then chat in every transaction that queues a job. Keep team rows and the `User` tombstone. Prove it by stopping after each step and running it again."
+
 ## What we learned
+
+To delete something that lives in several services, first stop new work, then remove things in an order where what is left always says what is still to do. Rows list the files, so files go first. The sign-in is what lets someone try again, so it goes last. With that order, "try again" is the same code run once more.

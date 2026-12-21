@@ -2,7 +2,8 @@
 
 Status: agreed with the user on 2026-11-27 in a design session. Built by plan 04 (migration `init`, 2026-12-21):
 `prisma/contract.prisma` is this document in Prisma 8, and `npm run check:db` proves the database enforces it.
-Plan 08 (migration `teams`, 2026-12-21) added `workspaceId`. Change it only with the user, and with a migration.
+Plan 08 (migration `teams`, 2026-12-21) added `workspaceId`. Plan 12 (migration `deletion`, 2026-12-21) added `Chat.deletedAt`
+and `UsageMonth.deletedCost`. Change it only with the user, and with a migration.
 
 **Two ids on every row (teams, plan 08).** `workspaceId` is *whose it is*: the Clerk user id for a personal account, or the Clerk
 organization id (`org_…`) for a team. It alone decides who may see a row, and it comes only from the session
@@ -59,6 +60,7 @@ erDiagram
     uuid selectedAssetId FK "nullable"
     timestamptz createdAt
     timestamptz updatedAt
+    timestamptz deletedAt "being deleted, nullable"
   }
   Message {
     uuid id PK
@@ -113,6 +115,7 @@ erDiagram
     text workspaceId PK
     date month PK "first day, UTC"
     int used ">= 0"
+    int deletedCost "0 to used"
   }
 ```
 
@@ -145,7 +148,7 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 |---|---|---|
 | `id` | text PK | The Clerk user id. |
 | `createdAt` | timestamptz | `now()` |
-| `deletedAt` | timestamptz, nullable | Set when Clerk reports the account deleted (§6). |
+| `deletedAt` | timestamptz, nullable | Set when they press Delete account (§6), and kept afterwards as a tombstone. |
 
 - Upserted inside the first write that needs it (creating the first chat). No webhook is needed to create it.
 - Never holds email, name or plan.
@@ -164,7 +167,8 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 
 - Created in the same transaction as the first message, never by just opening `/`.
 - Index `(workspaceId, updatedAt DESC)`: the sidebar.
-- No rename and no single-chat delete in v1.
+- `deletedAt` (timestamptz, nullable) means it is being deleted (§6). It reads as not found everywhere, except in the chat list, which offers to try again. The row is gone once the delete finishes.
+- No rename in v1.
 
 ### Message (one user prompt or paid pill)
 
@@ -241,10 +245,11 @@ A succeeded job always has its result Asset. Both are written in the same transa
 | `workspaceId` | text | PK with `month`. A team has its own counter, separate from its members' personal ones. No foreign key, because a team has no row. |
 | `month` | date | First day of the UTC calendar month. CHECK `month = date_trunc('month', month)::date`. |
 | `used` | int | CHECK `used >= 0`. |
+| `deletedCost` | int, default 0 | The part of `used` whose jobs went with a deleted chat. CHECK `deletedCost >= 0 AND deletedCost <= used`. |
 
 - **The limit isn't stored.** Each charge passes the limit from `lib/entitlements.ts`, so Clerk stays the only place plans live. An upgrade counts on the next click. A downgrade with `used` above the new limit only blocks further charges.
 - **The charge (plans 10 and 11, on every plan)** is `charge()` in `lib/data/usage.ts`: one conditional UPDATE through `db.raw.sql`. Generate and Edit charge right after their Message (whose key stops a repeat first) and before the jobs; Retry and the 16:9 fill charge after their Generation insert (so a unique violation, `sqlState` 23505, rolls the charge back). The refund reads only the job's row, never the plan open now. `npm run check:jobs -- credits` proves the edge, repeats, five-at-once races and refunds on Free, Pro, Team and an unpaid team.
-- **Invariant checked by `npm run audit:credits`:** for every row, `used = SUM(cost)` over that workspace's Generations with this `usageMonth` and `status <> 'failed'`.
+- **Invariant checked by `npm run audit:credits`:** for every row, `used = deletedCost + SUM(cost)` over that workspace's Generations with this `usageMonth` and `status <> 'failed'`.
 
 ## 4 · How the rules hold: the main flows
 
@@ -256,7 +261,7 @@ A succeeded job always has its result Asset. Both are written in the same transa
 2. `[net]` The server confirms the file with the Admin API (format, bytes, `asset_id`) and validates the result with zod.
    A new chat also sends the workspace its page was drawn for. The server compares it with the session's and refuses if
    they differ, because the session cookie is shared by every tab. It is never used for access (teams, plan 08).
-3. `[tx]` Upsert User (refuse if `deletedAt`) → create Chat if new (title from the prompt) → create the upload Asset → create the Message with its key → create N queued Generations (`cost` 1, `usageMonth` = this UTC month, keys `<key>:<n>`, each with its `direction` and full `prompt`, plan 08) → `INSERT … ON CONFLICT DO NOTHING` the UsageMonth row → the conditional charge:
+3. `[tx]` Upsert User and lock it (refuse if `deletedAt`) → create Chat if new (title from the prompt), or lock the open one (refuse if `deletedAt`) → create the upload Asset → create the Message with its key → create N queued Generations (`cost` 1, `usageMonth` = this UTC month, keys `<key>:<n>`, each with its `direction` and full `prompt`, plan 08) → `INSERT … ON CONFLICT DO NOTHING` the UsageMonth row → the conditional charge:
    ```sql
    UPDATE "UsageMonth" SET used = used + $n
    WHERE "workspaceId" = $workspace AND month = $month AND used + $n <= $limit
@@ -292,7 +297,7 @@ complete it. No image, or never started: fail it. Until the sweeper exists, this
 
 **Free actions:** a headline is `UPDATE Asset SET headline … WHERE id AND workspaceId AND kind = 'result'`. Selecting an ad is `UPDATE Chat SET selectedAssetId …`, and the composite foreign key refuses an image from another chat. Crops and downloads are signed URLs. None of these touch credits.
 
-**Reads:** sidebar `Chat WHERE workspaceId ORDER BY updatedAt DESC`; a chat by `id AND workspaceId` (otherwise not found, also when it belongs to a team you're in but don't have open); usage from this month's UsageMonth row (0 if missing); the poll reads `Generation WHERE messageId AND workspaceId`. Free and unpaid teams list and open chats active in the last `FREE_HISTORY_DAYS` (30); `full_history` lifts the filter (plan 11). An older chat shows a notice, not a 404, and every write to it is refused (`chatIsOpen()`). Nothing is deleted.
+**Reads:** sidebar `Chat WHERE workspaceId ORDER BY updatedAt DESC`; a chat by `id AND workspaceId` (otherwise not found, also when it belongs to a team you're in but don't have open); usage from this month's UsageMonth row (0 if missing); the poll reads `Generation WHERE messageId AND workspaceId`. Free and unpaid teams list and open chats active in the last `FREE_HISTORY_DAYS` (30); `full_history` lifts the filter (plan 11). An older chat shows a notice, not a 404, and every write to it is refused (`chatIsOpen()`). Nothing is deleted by age.
 
 ## 5 · Versions
 
@@ -300,29 +305,40 @@ Edits form a **tree**, recorded only by `Asset.parentId`. Two edits of the same 
 would be ambiguous. Labels like "Edit of ad 1" come from the parent, one hop away. A whole lineage is a recursive
 query (rare). Cloudinary files are never overwritten (`overwrite: false`), so "version" never means Cloudinary's version number.
 
-## 6 · Deleting an account
+## 6 · Deleting
 
-Our own **Delete account** button (`/profile/settings`, plan 13) runs a tombstone-then-purge through
-`lib/account/delete.ts`. It replaced the planned `user.deleted` webhook: purging before the Clerk user is deleted means
-a failure leaves the user signed in and able to press Delete again, and it needs no public route or signing secret.
-**To revise before it is built (teams, plan 08):** `userId → User` is now `RESTRICT`, so step 3 no longer cascades. It must delete the
-person's personal chats and `UsageMonth` rows by `workspaceId` first. What happens to rows they made in a team is undecided,
-and those rows block deleting the User row, so the tombstone may have to stay. Step 2 must cover only personal rows. Team
-photos are already in their own folder.
+**Mark, purge, forget** (plan 12). Mark it in a transaction, so nothing new can start. Delete the files with calls that are
+safe to repeat. Then delete the rows, because they are the only list of which files there are. A crash after any step leaves
+a state the next press finishes. `npm run check:delete` stops after every step and proves it with throwaway Clerk users.
 
-Clerk's own delete section is hidden. Deletions made in the Clerk Dashboard are not caught yet (a webhook follow-up).
+**Locks.** Every transaction that queues a job locks the `User` row (`FOR SHARE`), then the `Chat` row (`FOR NO KEY UPDATE`),
+always in that order. A delete updates the same rows. So either the send is refused, or the delete sees its job and stops.
 
-0. Refused while the user is on Pro (Clerk doesn't document what deleting a paying user does to the subscription).
-1. `[tx]` Refuse if any of their Generations is queued or running; otherwise upsert the User row and set its `deletedAt`. From now
-   on, writes and job starts refuse this user. A job committed at the same moment never starts: `claim()` refuses a
-   tombstoned user.
-2. `[net]` Delete their Cloudinary files: the prefix `users/<id>/uploads/` (also photos never sent), then every
-   `Asset.publicId` and `generations/<id>` for every Generation, including failed ones, as both `authenticated`
-   and `upload` (a result whose rename failed is still `upload`). Deleting is idempotent.
-3. `[tx]` Delete the User row (only if tombstoned). Foreign keys cascade from it to Chat, UsageMonth, Message, Asset and Generation.
-4. `[net]` Delete the Clerk user; a 404 counts as done. The browser then leaves for sign-up.
+**A chat** (`lib/data/delete-chat.ts`), by its author or a team admin (`mayDelete()`):
 
-A crash after any step leaves a state the next press finishes; `npm run check:delete` proves it with a throwaway Clerk user.
+1. `[net]` Settle its stale jobs. `[tx]` Set `Chat.deletedAt`, and roll back if one of its jobs is live.
+2. `[net]` Delete its photos and `generations/<id>` for every job, failed ones too, as both `authenticated` and `upload`
+   (a result whose rename failed is still `upload`).
+3. `[tx]` Add its jobs' costs to `UsageMonth.deletedCost`, then delete the Chat, which cascades. Nothing is refunded.
+
+**An account** (the button on `/profile`, `lib/account/delete.ts`). The Clerk user goes last, so after a failure they are still
+signed in and can press Delete again:
+
+1. `settle` `[net]` Settle their stale jobs.
+2. `mark` `[tx]` Set `User.deletedAt`, and roll back if one of their jobs is live. Every write by them is refused from here,
+   and `claim()` refuses to start their jobs.
+3. `pro` `[net]` End their Pro subscription now. No refund.
+4. `teams` For each team. Only member: end its plan, delete its files and rows, then the Clerk team. Only admin: stop the plan's
+   renewal, then make the longest-standing member an admin, in that order, so a crash between them is repeated whole. Otherwise nothing.
+5. `files` `[net]` Delete the prefix `users/<id>/uploads/` (also photos never sent) and every personal `generations/<id>`.
+6. `rows` `[tx]` Delete their Chats and UsageMonths, by `workspaceId` and never by `userId`, which would also match team rows.
+7. `clerk` `[net]` Delete the Clerk user. A 404 counts as done.
+
+What they made in a team that has other members stays, so their `User` row stays too, with only its id and `deletedAt`. It also
+refuses a session token that still works for up to a minute after the Clerk user is gone.
+
+Clerk's own delete section must be off in Clerk's dashboard, because it skips all of this. Deletions made in the dashboard itself are
+not caught (a webhook follow-up).
 
 Foreign keys between rows of the same chat use `NO ACTION`, which Postgres checks at the end of the statement, so one
 cascading delete removes everything. Assets are never deleted one by one.
@@ -349,11 +365,14 @@ cascading delete removes everything. Assets are never deleted one by one.
 | Limit passed in at charge time | stored on the row | Clerk owns plans. |
 | Key on Message, derived per job | key on Generation only | A repeat fails before anything is written twice. |
 | Refund to the charged month | refund to the current month | Months always balance. |
-| Our own Delete button, purge first (plan 13) | `user.deleted` webhook | A failure leaves the user signed in to finish it; no public route or secret. Dashboard deletions wait for a webhook. |
+| Our own Delete button, purge first (plan 12) | `user.deleted` webhook | A failure leaves the user signed in to finish it; no public route or secret. Dashboard deletions wait for a webhook. |
 | Tombstone, then purge | delete now, files best effort | No orphaned paid files after a crash or a running job. |
+| `deletedCost` when a chat is deleted (plan 12) | keep the job rows, or refund them | `used` still balances, and deleting can't win generations back. |
+| Purge inside the request (plan 12) | a background job | There is no queue to run it. The cost is a wait of a few seconds. |
 
 ## 8 · Open questions
 
 - **Orphaned uploads:** a photo uploaded but never sent has no Asset row. The path is decided and built (plan 05): `users/<userId>/uploads/<uploadId>` (or `teams/<orgId>/…`), private. Still open: the sweeper deletes ones older than 24 h that have no row.
-- **Teams, what's left (teams, plan 08):** what cleans up a deleted team's chats and images. Team deletion stays off in Clerk until then.
+- **Late files:** an image that finishes after its job timed out, or a photo sent to Cloudinary with a signature made just before a delete, can arrive after the purge. It has no row. The sweeper should remove it.
+- **Teams, what's left (teams, plan 08):** a team is cleaned up only when its last member deletes their account (§6). Deleting just a team stays off in Clerk until something cleans that up too.
 - **Webhook endpoint:** `proxy.ts` must allow it without a session, it must be verified by signature, and local testing needs Clerk CLI forwarding. It's the one route handler that can't start with `requireWorkspace()`, so `check:auth` needs an explicit, documented exception.
