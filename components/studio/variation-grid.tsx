@@ -63,7 +63,7 @@ function RetryButton({ adId, number, action }: { adId: string; number: number; a
         loading={pending}
         aria-label={`Retry ad ${number}`}
         icon={<RotateCcw aria-hidden strokeWidth={1.75} className="size-4" />}
-        className="self-start"
+        className="self-start max-md:w-full max-md:px-0"
       >
         Retry
       </Button>

@@ -21,7 +21,7 @@ Change it only with the user, and with a migration.
 
 **Derived, never stored** (*derive cheap, store expensive*): the 1:1 / 4:5 / headline versions and download links
 (signed URLs built per request), the assistant's reply ("Generating 2 ads · about 30 s", from its jobs' statuses),
-the number of variations (count of the message's jobs), the sidebar thumbnail (the chat's first upload), version labels
+the number of variations (count of the message's jobs, not counting retries), the sidebar thumbnail (the chat's first upload), version labels
 ("Edit of ad 1", from `parentId`), and which month a limit applied (the limit isn't stored at all).
 
 ## 2 · Diagram
@@ -200,9 +200,9 @@ Prisma 8 can't type a column with a native Postgres enum (plan 04). Predicates c
 | `action` | enum `GenerationAction`: `generate`, `edit`, `background`, `remove`, `fill`, `upscale` | |
 | `sourceAssetId` | → Asset (same chat) | The image it works from. Always required. |
 | `status` | enum `GenerationStatus`: `queued`, `running`, `succeeded`, `failed` | Forward only, by compare-and-set (invariant 4). |
-| `cost` | int | CHECK `cost >= 0`. What was charged, so a refund returns exactly that. |
+| `cost` | int | CHECK `cost >= 0`. What was charged, so a refund returns exactly that. Until billing is built it is recorded but not charged (plan 06), so the audit must start from the first month that charges. |
 | `usageMonth` | date | The month the charge went to. A refund goes back to this month. |
-| `idempotencyKey` | text | `<message key>:<n>` for message jobs; the browser's key for fill and upscale. `UNIQUE (userId, idempotencyKey)`. |
+| `idempotencyKey` | text | `<message key>:<n>` for message jobs; `<failed job id>:retry` for a retry, so a failed job has at most one (plan 06); the browser's key for fill and upscale. `UNIQUE (userId, idempotencyKey)`. |
 | `providerTaskId` | text, unique, nullable | Cloudinary's async task id. |
 | `prompt` | text, nullable | The exact text sent to the image model, written in the transaction that queues the job and sent unchanged (plan 08). CHECK `char_length(prompt) BETWEEN 1 AND 4000`. NULL only for jobs made before plan 08. Never updated. For Edit it is the full `image_to_image` prompt; for Background and Remove it is the effect string put in the signed URL, e.g. `gen_remove:prompt_the cup;remove-shadow_true` (plan 09). For a 16:9 fill it is the whole transformation, `b_gen_fill,c_pad,g_center,w_1920,h_1080` (`fill-v1`, plan 10). |
 | `direction` | text, nullable | The creative direction's key, e.g. `studio-v1` (`lib/actions/ad-direction.ts`); the headline plan reads its clear space (top or left) from it. CHECK `direction ~ '^[a-z]+(-[a-z]+)*-v[0-9]+$'`; CHECK `direction IS NULL OR prompt IS NOT NULL`. Keys are versioned and never reused. An edit (Edit, Background, Remove) copies its source ad's direction, so every version keeps its ad's headline space (plan 09). |
@@ -252,6 +252,15 @@ A succeeded job always has its result Asset. Both are written in the same transa
 3. `[tx]` Save `providerTaskId`.
 4. `[net]` Check every 2 s until the 90 s deadline, rename the result to `authenticated`, and read its size.
 5. `[tx]` `updateMany` running → succeeded, set `finishedAt` → create the result Asset (`parentId` = source, `generationId`) → auto-select by compare-and-set: `UPDATE Chat SET selectedAssetId = new WHERE id = $chat AND (selectedAssetId = $source OR selectedAssetId IS NULL)`. If the user picked another ad meanwhile, their choice wins.
+
+**Retry** (plan 06): `[tx]` a failed job is final, so Retry creates a new Generation on the same message with the key
+`<failed id>:retry`. The chat shows the newest attempt in the first one's place. When it runs, it first looks for an image
+or a running task from the earlier attempts and uses that, because it is already paid for. Only then does it start a new one.
+
+**Recover** (plan 06): the poll settles a job that is still live 120 s after it started, or was queued. Its image exists:
+complete it. No image, or never started: fail it. Until the sweeper exists, this runs only while the owner has the chat open.
+
+**A new prompt** sets `Chat.selectedAssetId` to null, so the auto-select above picks the first new ad to finish.
 
 **Fail and refund:** `[tx]` `updateMany` (queued or running) → failed with `error` and `finishedAt`. If it changed 1 row, `UPDATE UsageMonth SET used = used - cost WHERE userId = $user AND month = usageMonth`, in the same transaction. A job that fails after midnight refunds the month it was charged.
 

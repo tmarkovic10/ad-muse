@@ -1,6 +1,6 @@
 # 06 · First real ads (Cloudinary Image Generation)
 
-Status: approved
+Status: done
 
 **Request:** Generate real ads with Cloudinary's image generation using the Cloudinary skills and the GPT image 2.5 model. Whenever the user sends a prompt in a new chat or in one they already have, make 2 variations from the chat's product photo, save each one as its own private image in Cloudinary, and show each one in the chat as it goes from waiting for generating to done or failed, with a way to retrieve the failed ones.
 
@@ -95,14 +95,14 @@ No new design. The tiles, tokens and layout from plan 02 stay.
 
 ## Steps
 
-- [ ] 1. `lib/cloudinary/generation.ts`: `startGeneration`, `checkTask`, `findResult`, `makePrivate`, with zod and timeouts. Add `npm run check:provider`, which proves refusals for free (unknown photo, bad task id, wrong key). (check: the script passes and credits used don't change)
-- [ ] 2. `lib/actions/generate.ts` (prompt template, model, size, cost) and `lib/jobs/` (claim, complete, fail, run, retry, recover). (check: typecheck)
-- [ ] 3. `lib/data/studio.ts`: save messages with their jobs for new chats and follow-ups, per-ad view types, and the status read. (check: step 4's script)
-- [ ] 4. `scripts/check-jobs.ts` and `npm run check:jobs`. (check: every line passes, and it cleans up its rows and files)
-- [ ] 5. `sendPrompt` for both cases, a `retryAd` action, the status route, `after()`, and `maxDuration` 150 on both pages. (check: typecheck, and a signed-out request gets nothing)
-- [ ] 6. Tiles, Retry, polling, preview, composer key and copy, `/design-system`. (check: a seeded chat goes from waiting to failed in the browser for free, because its sample photo isn't in Cloudinary)
-- [ ] 7. The 4 real ads, measuring credits after the first 2. (check: 4 private images, 4 `Asset` rows)
-- [ ] 8. Update `docs/data-model.md` (retry key, uncharged cost), then lint, typecheck and build.
+- [x] 1. `lib/cloudinary/generation.ts`: `startGeneration`, `checkTask`, `findResult`, `makePrivate`, with zod and timeouts. Add `npm run check:provider`, which proves refusals for free (unknown photo, bad task id, wrong key). (check: the script passes and credits used don't change)
+- [x] 2. `lib/actions/generate.ts` (prompt template, model, size, cost) and `lib/jobs/` (claim, complete, fail, run, retry, recover). (check: typecheck)
+- [x] 3. `lib/data/studio.ts`: save messages with their jobs for new chats and follow-ups, per-ad view types, and the status read. (check: step 4's script)
+- [x] 4. `scripts/check-jobs.ts` and `npm run check:jobs`. (check: every line passes, and it cleans up its rows and files)
+- [x] 5. `sendPrompt` for both cases, a `retryAd` action, the status route, `after()`, and `maxDuration` 150 on both pages. (check: typecheck, and a signed-out request gets nothing)
+- [x] 6. Tiles, Retry, polling, preview, composer key and copy, `/design-system`. (check: a seeded chat goes from waiting to failed in the browser for free, because its sample photo isn't in Cloudinary)
+- [x] 7. The 4 real ads, measuring credits after the first 2. (check: 4 private images, 4 `Asset` rows)
+- [x] 8. Update `docs/data-model.md` (retry key, uncharged cost), then lint, typecheck and build.
 
 ## Files
 
@@ -139,4 +139,23 @@ No new design. The tiles, tokens and layout from plan 02 stay.
 
 ## Result
 
+Built in steps 1 to 8. Both a new chat and an older one make 2 real ads from the product photo, each private at its own address, and the tiles update live.
+
+- **Real price and time:** 6 Cloudinary credits and about 36 s per ad. The 4 test ads used 24 credits (4 to 28 of 50 this month), so the 22 left are 3 ads, or 1 full prompt.
+- **1024 × 1280 is accepted** and comes back exactly that size, as a PNG of 1.5 to 2.3 MB.
+- **The crash test used real ads.** A production server was killed while both were being made. After a restart, the open chat completed both at 124 s with no new generation.
+
+What differed from the plan:
+
+- A bad photo is refused with `MG_00706`, which isn't in the docs (they list `MG_00704`). Both are handled.
+- `check:provider` doesn't test an unknown model. Cloudinary checks the photo first, so that test would prove nothing.
+- On phones, Retry fills its tile's width. It was wider than the tile.
+- The sample chats' waiting and generating ads are old, so opening one now marks them as interrupted.
+
+Not tested: a real content refusal, running out of credits, a start that times out, and a retry that starts a fresh paid image (it runs the same code as a first attempt). Where a failed task puts its reason isn't documented, so the first real one is logged with its field names.
+
+One-pass prompt: "On every prompt, save 2 queued Generation rows, then in after() start gpt-image-2.5-flare-edit at generations/<id>, poll the task, rename to authenticated and complete by compare and set. Poll a narrow route for live tiles, retry as a new row keyed <failed id>:retry that first looks for the earlier image, recover stale jobs from the poll, and charge nothing."
+
 ## What we learned
+
+Write down the work before starting it, and give the result an address you already know. Then a crash isn't a special case: whoever looks next checks that address and finishes the job. A retry works the same way, and it looks for what was already paid for before it pays again.

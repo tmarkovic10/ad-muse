@@ -9,4 +9,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 03 | [Sign in and sign up (Clerk)](03-auth.md) | done |
 | 04 | [Database (Prisma 8 and Postgres)](04-database.md) | done |
 | 05 | [Product photo upload (Cloudinary)](05-uploads.md) | done |
-| 06 | [First real ads (Cloudinary Image Generation)](06-first-real-ads.md) | approved |
+| 06 | [First real ads (Cloudinary Image Generation)](06-first-real-ads.md) | done |
