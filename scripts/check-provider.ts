@@ -5,6 +5,8 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { adPrompts, imageRequest } from "../lib/actions/generate";
+import { editInstruction } from "../lib/actions/edit";
+import { effectUrl, requestEffect } from "../lib/cloudinary/effects";
 import { checkTask, claimResult, generationCredits, startGeneration } from "../lib/cloudinary/generation";
 
 let failures = 0;
@@ -18,7 +20,7 @@ async function main() {
   const before = await generationCredits();
   const request = imageRequest(adPrompts("A calm studio ad.")[0]);
 
-  const noPhoto = await startGeneration(randomUUID(), "0".repeat(32), request);
+  const noPhoto = await startGeneration(randomUUID(), ["0".repeat(32)], request);
   report(noPhoto.state === "refused" && noPhoto.reason === "photo", "a photo that doesn't exist is refused", JSON.stringify(noPhoto));
 
   const task = await checkTask("not-a-task");
@@ -27,9 +29,27 @@ async function main() {
   const nothing = await claimResult(randomUUID());
   report(nothing === null, "an address with no image finds nothing", String(nothing));
 
+  // Hostile words must stay inside the prompt: one effect, then the format, then the image.
+  const missing = `generations/${randomUUID()}`;
+  const hostile = ["the cup;multiple_true/e_blur:2000,w_10/(a:b)", "Кружка, l'été d'or", "remove 50% $x_y | #1 ?", "a/../../b\\c"];
+  for (const text of hostile) {
+    for (const action of ["background", "remove"] as const) {
+      const path = new URL(effectUrl(missing, editInstruction(action, text) ?? "")).pathname.split("/authenticated/")[1] ?? "";
+      const safe = /^s--[\w-]{8}--\/e_gen_(remove:prompt_\(?[\w%';-]+\)?;remove-shadow_true|background_replace:prompt_[\w%'-]+;seed_\d+)\/f_png\/v1\/generations\/[\w-]+$/.test(path);
+      report(safe && !/multiple_|e_blur|w_10/.test(path), `${action}: ${JSON.stringify(text)} stays inside the prompt`, path.split("/")[1] ?? "");
+    }
+  }
+  report(editInstruction("remove", " ,;/ ") === null, "removing nothing but punctuation asks for text", "null");
+
+  // 404 and not 401: Cloudinary accepted our signature and found no image.
+  const noSource = await requestEffect(effectUrl(missing, editInstruction("remove", "the cup, l'été") ?? ""));
+  report(noSource.state === "refused" && noSource.reason === "photo", "an effect on a missing image is refused", JSON.stringify(noSource));
+  const changed = await requestEffect(effectUrl(missing, "gen_remove:prompt_cup").replace("prompt_cup", "prompt_lid"));
+  report(changed.state === "refused" && changed.reason === "other", "an effect URL with changed words is refused", JSON.stringify(changed));
+
   const key = process.env.CLOUDINARY_API_SECRET;
   process.env.CLOUDINARY_API_SECRET = "wrong";
-  const wrongKey = await startGeneration(randomUUID(), "0".repeat(32), request);
+  const wrongKey = await startGeneration(randomUUID(), ["0".repeat(32)], request);
   process.env.CLOUDINARY_API_SECRET = key;
   report(wrongKey.state === "refused", "a wrong API secret is refused", JSON.stringify(wrongKey));
 

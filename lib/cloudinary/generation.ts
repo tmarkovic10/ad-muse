@@ -21,7 +21,8 @@ export type ImageRequest = {
   height: number;
 };
 
-export type RefusalReason = "content" | "quota" | "photo" | "busy" | "other";
+/** missing: the thing to remove isn't in the picture. */
+export type RefusalReason = "content" | "quota" | "photo" | "busy" | "missing" | "other";
 
 export type StartResult =
   | { state: "started"; taskId: string }
@@ -95,10 +96,10 @@ function refusalReason(status: number, body: unknown): RefusalReason {
   return "other";
 }
 
-/** Starts one paid image made from one stored photo. Call it once per job: a repeat bills again. */
+/** Starts one paid image made from stored images, which the prompt calls [1], [2]. Call it once per job: a repeat bills again. */
 export async function startGeneration(
   generationId: string,
-  photoAssetId: string,
+  imageAssetIds: string[],
   request: ImageRequest,
 ): Promise<StartResult> {
   let answer: Awaited<ReturnType<typeof call>>;
@@ -109,7 +110,7 @@ export async function startGeneration(
         method: "POST",
         body: JSON.stringify({
           prompt: request.prompt,
-          reference_images: [{ source_type: "managed_asset", asset_id: photoAssetId }],
+          reference_images: imageAssetIds.map((asset_id) => ({ source_type: "managed_asset", asset_id })),
           model: { id: request.model },
           image_size: { width: request.width, height: request.height },
           format: "png",
@@ -192,7 +193,7 @@ async function lookUp(publicId: string, type: "upload" | "authenticated"): Promi
   return toResult(answer, publicId, type);
 }
 
-function toResult(answer: unknown, publicId: string, type: "upload" | "authenticated"): StoredResult {
+export function toResult(answer: unknown, publicId: string, type: "upload" | "authenticated"): StoredResult {
   const stored = Stored.parse(answer);
   if (stored.public_id !== publicId || stored.type !== type) throw new Error("Cloudinary answered about another image.");
   const { asset_id, width, height, bytes, format } = stored;
