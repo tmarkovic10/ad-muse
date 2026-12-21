@@ -12,3 +12,4 @@ One line per plan. The agent adds a line when it writes a plan and updates the s
 | 06 | [First real ads (Cloudinary Image Generation)](06-first-real-ads.md) | done |
 | 07 | [Edit, Background and Remove, with versions](07-edit-ads.md) | done |
 | 08 | [Teams (Clerk Organizations)](08-teams.md) | done |
+| 09 | [Headline, resize and download](09-headline-resize-download.md) | approved |
